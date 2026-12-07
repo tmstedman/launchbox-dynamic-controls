@@ -1,5 +1,3 @@
-using System.Xml;
-
 namespace DynamicControls.InputMapping;
 
 /// <summary>
@@ -35,6 +33,7 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
 {
     private readonly ILogger _logger = logger;
     private readonly LayeredFileSystem _lfs = lfs;
+    private readonly ControllersFileParser _parser = new(logger);
 
     /// <inheritdoc />
     public PlatformControllersConfig? LoadPlatformMapping(string platform)
@@ -123,8 +122,8 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
         _logger.Debug($"Controllers '{relative}' — defaults: {(defaultsExists ? "found" : "missing")}, user: {(userExists ? "found" : "missing")}");
         if (!defaultsExists && !userExists) return null;
 
-        ParsedFile? shipped = defaultsExists ? ParseFile(_lfs.Defaults.OpenRead(relative), Path.Combine("Defaults", relative)) : null;
-        ParsedFile? user = userExists ? ParseFile(_lfs.User.OpenRead(relative), Path.Combine("User", relative)) : null;
+        ParsedFile? shipped = defaultsExists ? _parser.Parse(_lfs.Defaults.OpenRead(relative), Path.Combine("Defaults", relative)) : null;
+        ParsedFile? user = userExists ? _parser.Parse(_lfs.User.OpenRead(relative), Path.Combine("User", relative)) : null;
 
         List<ParsedController> own = MergeControllers(shipped?.Controllers ?? [], user?.Controllers ?? []);
         List<GameMappingConfig> games = MergeGames(shipped?.Games ?? [], user?.Games ?? []);
@@ -149,72 +148,6 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
         return new ParsedPlatform(MergeControllers(basePlatform.Controllers, own), games, [.. defaults, .. basePlatform.Defaults]);
     }
 
-    /// <summary>One layer's Controllers file as written: its controllers, its games and its root
-    /// inheritFrom and default.</summary>
-    private ParsedFile ParseFile(Stream openedStream, string path)
-    {
-        using Stream stream = openedStream;
-        var doc = new XmlDocument();
-        doc.Load(stream);
-        XmlElement root = doc.DocumentElement!;
-
-        var controllers = new List<ParsedController>();
-        var games = new List<GameMappingConfig>();
-        foreach (XmlElement node in root.ChildNodes.OfType<XmlElement>())
-        {
-            switch (node.Name)
-            {
-                case "Controller":
-                    if (ParseControllerRaw(node, path) is ParsedController pc) AddController(controllers, pc, path);
-                    break;
-                case "Game":
-                    if (ParseGame(node, path) is GameMappingConfig game) AddGame(games, game, path);
-                    break;
-                default:
-                    _logger.Error($"Skipping <{node.Name}> in {path}: expected <Controller> or <Game>");
-                    break;
-            }
-        }
-
-        // An empty inheritFrom still states something: that this file inherits from no platform,
-        // which is how a user's file drops the shipped file's pointer. So only an absent one is null.
-        string? inheritFrom = root.Attributes["inheritFrom"]?.Value.Trim();
-        string? defaultName = root.Attributes["default"]?.Value.Trim();
-        return new ParsedFile(path, controllers, games,
-            inheritFrom,
-            string.IsNullOrEmpty(defaultName) ? null : defaultName);
-    }
-
-    /// <summary>
-    /// Adds <paramref name="controller"/> to one file's controllers unless an earlier one has its
-    /// name: which of the two applied would come down to document order, so the first is kept and
-    /// the second logged, as a game stated twice is.
-    /// </summary>
-    private void AddController(List<ParsedController> controllers, ParsedController controller, string path)
-    {
-        if (controllers.Any(c => c.Name == controller.Name))
-        {
-            _logger.Error($"Skipping the second <Controller name=\"{controller.Name}\"> in {path}: the name is already taken");
-            return;
-        }
-        controllers.Add(controller);
-    }
-
-    /// <summary>
-    /// Adds <paramref name="game"/> to one file's games unless an earlier entry already has its ID
-    /// or ROM name: the two would be one game stated twice, and which one applied would come down
-    /// to document order, so the first is kept and the second logged.
-    /// </summary>
-    private void AddGame(List<GameMappingConfig> games, GameMappingConfig game, string path)
-    {
-        if (games.FirstOrDefault(g => SameGame(g, game)) is GameMappingConfig earlier)
-        {
-            _logger.Error($"Skipping <Game {Describe(game)}> in {path}: <Game {Describe(earlier)}> already names that game");
-            return;
-        }
-        games.Add(game);
-    }
-
     /// <summary>
     /// Lays the user's games over the shipped ones: a user entry replaces, whole, every shipped
     /// entry it shares an ID or a ROM name with, taking the first one's place, and is appended when
@@ -229,79 +162,16 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
         foreach (GameMappingConfig game in user)
         {
             game.FromUser = true;
-            int at = merged.FindIndex(g => SameGame(g, game));
+            int at = merged.FindIndex(g => GameKeys.Same(g, game));
             if (at < 0)
             {
                 merged.Add(game);
                 continue;
             }
             merged[at] = game;
-            merged.RemoveAll(g => !ReferenceEquals(g, game) && SameGame(g, game));
+            merged.RemoveAll(g => !ReferenceEquals(g, game) && GameKeys.Same(g, game));
         }
         return merged;
-    }
-
-    private static bool SameGame(GameMappingConfig a, GameMappingConfig b) =>
-        (a.LaunchBoxId != null && a.LaunchBoxId == b.LaunchBoxId)
-        || (a.RomName != null && string.Equals(a.RomName, b.RomName, StringComparison.OrdinalIgnoreCase));
-
-    private static string Describe(GameMappingConfig game) =>
-        string.Join(" ", new[]
-        {
-            game.LaunchBoxId is int id ? $"launchBoxId=\"{id}\"" : null,
-            game.RomName is string rom ? $"romName=\"{rom}\"" : null,
-        }.Where(k => k != null));
-
-    /// <summary>
-    /// Parses a &lt;Game&gt;: the keys it is found by, the controller it remaps, and the remap
-    /// itself. An entry with neither key could never be found, so it is logged and skipped.
-    /// </summary>
-    private GameMappingConfig? ParseGame(XmlElement node, string path)
-    {
-        string? idText = node.Attributes["launchBoxId"]?.Value.Trim();
-        int? id = null;
-        if (!string.IsNullOrEmpty(idText))
-        {
-            if (int.TryParse(idText, out int parsed)) id = parsed;
-            else _logger.Error($"Ignoring launchBoxId=\"{idText}\" on a <Game> in {path}: not a number");
-        }
-        string? romName = node.Attributes["romName"]?.Value.Trim();
-        if (string.IsNullOrEmpty(romName)) romName = null;
-        if (id == null && romName == null)
-        {
-            _logger.Error($"Skipping <Game> in {path}: it needs a launchBoxId or a romName to be found by");
-            return null;
-        }
-
-        string? inheritFrom = node.Attributes["inheritFrom"]?.Value.Trim();
-        var game = new GameMappingConfig { LaunchBoxId = id, RomName = romName, InheritFrom = string.IsNullOrEmpty(inheritFrom) ? null : inheritFrom };
-        if (TryParseAnalogToDigital(node, path, out AnalogToDigitalMode? a2d))
-        {
-            game.AnalogToDigital = a2d;
-            game.StatesAnalogToDigital = true;
-        }
-
-        foreach (XmlElement child in node.ChildNodes.OfType<XmlElement>())
-        {
-            switch (child.Name)
-            {
-                case "Mapping":
-                    if (ParseMappingEntry(child, path) is MappingEntry entry) game.Mappings.Add(entry);
-                    break;
-                case "Unmap":
-                    if (ParseUnmapName(child, path) is string unmapped) game.Unmaps.Add(unmapped);
-                    break;
-                case "Control":
-                    if (ParseControlEntry(child, path) is ControlEntry control) game.Controls.Add(control);
-                    break;
-                default:
-                    _logger.Error($"Invalid element <{child.Name}> in <Game {Describe(game)}> in {path}");
-                    break;
-            }
-        }
-
-        _logger.Debug($"Game {Describe(game)}: inheritFrom={game.InheritFrom ?? "none"}, {game.Mappings.Count} mappings, {game.Unmaps.Count} unmaps");
-        return game;
     }
 
     private static string ControllersPath(string platform) =>
@@ -374,134 +244,7 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
         return (mappings, controls, a2d);
     }
 
-    private ParsedController? ParseControllerRaw(XmlElement node, string path)
-    {
-        string? name = node.Attributes["name"]?.Value;
-        if (string.IsNullOrEmpty(name))
-        {
-            _logger.Error($"Skipping <Controller> in {path}: missing 'name' attribute");
-            return null;
-        }
-
-        if (node.Attributes["default"] != null)
-            _logger.Error($"Ignoring default= on <Controller name=\"{name}\"> in {path}: the default is named on the root, <Controllers default=\"{name}\">");
-
-        bool statesA2d = TryParseAnalogToDigital(node, path, out AnalogToDigitalMode? a2d);
-
-        string? inheritFrom = node.Attributes["inheritFrom"]?.Value.Trim();
-        if (string.IsNullOrEmpty(inheritFrom)) inheritFrom = null;
-
-        var ownMappings = new List<MappingEntry>();
-        var ownUnmaps = new List<string>();
-        var ownControls = new List<ControlEntry>();
-        foreach (XmlElement child in node.ChildNodes.OfType<XmlElement>())
-        {
-            switch (child.Name)
-            {
-                case "Mapping":
-                    MappingEntry? entry = ParseMappingEntry(child, path);
-                    if (entry != null) ownMappings.Add(entry);
-                    break;
-                case "Unmap":
-                    if (ParseUnmapName(child, path) is string unmapped) ownUnmaps.Add(unmapped);
-                    break;
-                case "Control":
-                    ControlEntry? control = ParseControlEntry(child, path);
-                    if (control != null) ownControls.Add(control);
-                    break;
-                default:
-                    // Silently skipping a typo'd element is how a whole button goes missing with
-                    // nothing to read afterwards -- the same shape as an unrecognised <Head> child.
-                    _logger.Error($"Invalid element <{child.Name}> in <Controller name=\"{name}\"> in {path}");
-                    break;
-            }
-        }
-
-        return new ParsedController(name, statesA2d, a2d, inheritFrom, ownMappings, ownUnmaps, ownControls);
-    }
-
-    /// <summary>
-    /// Parses an &lt;Control&gt;: one platform button standing for several others. Both attributes
-    /// are required, and the button it stands for must be more than one — a single member is that
-    /// button under another name, which the mapping entries already express.
-    /// </summary>
-    private ControlEntry? ParseControlEntry(XmlElement node, string path)
-    {
-        string? name = node.Attributes["name"]?.Value;
-        string? mappings = node.Attributes["mappings"]?.Value;
-
-        if (string.IsNullOrEmpty(name))
-        {
-            _logger.Error($"Skipping <Control> in {path}: missing 'name' attribute");
-            return null;
-        }
-
-        string[] members = mappings?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
-        if (members.Length < 2)
-        {
-            _logger.Error($"Skipping <Control name=\"{name}\"> in {path}: 'mappings' must name more than one button");
-            return null;
-        }
-
-        return new ControlEntry { Name = name, Mappings = [.. members] };
-    }
-
-    private sealed record ParsedFile(string Path, List<ParsedController> Controllers, List<GameMappingConfig> Games, string? InheritFrom, string? Default);
-
     /// <param name="Defaults">Every root <c>default</c> in reach, nearest first, with the file
     /// stating it.</param>
     private sealed record ParsedPlatform(List<ParsedController> Controllers, List<GameMappingConfig> Games, List<(string Name, string From)> Defaults);
-
-    /// <param name="StatesAnalogToDigital">The controller sets analogToDigital itself, <c>none</c>
-    /// included, rather than inheriting its base's.</param>
-    private sealed record ParsedController(
-        string Name,
-        bool StatesAnalogToDigital,
-        AnalogToDigitalMode? AnalogToDigital,
-        string? InheritFrom,
-        List<MappingEntry> OwnMappings,
-        List<string> OwnUnmaps,
-        List<ControlEntry> OwnControls);
-
-    private MappingEntry? ParseMappingEntry(XmlElement node, string path)
-    {
-        string? name = node.Attributes["name"]?.Value;
-        string? input = node.Attributes["input"]?.Value;
-        if (name == null || input == null)
-        {
-            _logger.Error($"Skipping <Mapping> in {path}: missing 'name' or 'input' attribute");
-            return null;
-        }
-        return new MappingEntry { Name = name, Input = input };
-    }
-
-    private string? ParseUnmapName(XmlElement node, string path)
-    {
-        string? name = node.Attributes["name"]?.Value;
-        if (!string.IsNullOrEmpty(name)) return name;
-        _logger.Error($"Skipping <Unmap> in {path}: missing 'name' attribute");
-        return null;
-    }
-
-    /// <summary>
-    /// Reads an <c>analogToDigital</c> attribute. Returns true when the element states one —
-    /// <c>none</c> included, with a null <paramref name="result"/> — and false when it is absent
-    /// or invalid, so the value is inherited.
-    /// </summary>
-    private bool TryParseAnalogToDigital(XmlElement node, string path, out AnalogToDigitalMode? result)
-    {
-        result = null;
-        string? attr = node.Attributes["analogToDigital"]?.Value;
-        if (attr == null) return false;
-        switch (attr.ToLowerInvariant())
-        {
-            case "left": result = AnalogToDigitalMode.Left; return true;
-            case "right": result = AnalogToDigitalMode.Right; return true;
-            case "none": return true;
-            default:
-                break;
-        }
-        _logger.Error($"Invalid analogToDigital value '{attr}' in {path} (expected 'left', 'right' or 'none')");
-        return false;
-    }
 }
