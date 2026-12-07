@@ -34,6 +34,7 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
     private readonly ILogger _logger = logger;
     private readonly LayeredFileSystem _lfs = lfs;
     private readonly ControllersFileParser _parser = new(logger);
+    private readonly ControllerInheritance _inheritance = new(logger);
 
     /// <inheritdoc />
     public PlatformControllersConfig? LoadPlatformMapping(string platform)
@@ -48,32 +49,15 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
         // controller-level inheritance is resolved yet.
         ParsedPlatform? raw = LoadControllersRaw(platform, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { platform });
         if (raw == null) return null;
-        List<ParsedController> parsed = raw.Controllers;
         string path = ControllersPath(platform);
         result.Games.AddRange(raw.Games);
         string? defaultName = ChooseDefault(raw, path);
 
-        // Pass 2: build the final ControllerConfig list. For each controller, walk its inheritFrom
-        // chain to the root and prepend every ancestor's own mappings in order (root ancestor first,
-        // this controller's own mappings last). Inheritance is transitive — a controller that
-        // inheritsFrom another which itself inheritsFrom a third accumulates all three levels.
-        var byName = parsed.ToDictionary(pc => pc.Name);
-        foreach (ParsedController pc in parsed)
-        {
-            (List<MappingEntry> inheritedMappings, List<ControlEntry> inheritedControls, AnalogToDigitalMode? a2d) =
-                ResolveInheritedMappings(pc, byName, path);
-            var controller = new ControllerConfig
-            {
-                Name = pc.Name,
-                IsDefault = pc.Name == defaultName,
-                AnalogToDigital = a2d,
-            };
-            controller.Mappings.AddRange(inheritedMappings);
-            controller.Controls.AddRange(inheritedControls);
-            result.Controllers.Add(controller);
-
-            _logger.Debug($"Controller '{controller.Name}': {controller.Mappings.Count} mappings (inheritFrom={pc.InheritFrom ?? "none"}), default={controller.IsDefault}, analogToDigital={controller.AnalogToDigital}");
-        }
+        // Pass 2: resolve each controller's own inheritFrom chain, then mark the default the root
+        // named. ChooseDefault has logged which one it is.
+        result.Controllers.AddRange(_inheritance.Resolve(raw.Controllers, path));
+        foreach (ControllerConfig controller in result.Controllers)
+            controller.IsDefault = controller.Name == defaultName;
 
         _logger.Debug($"Platform controllers: {result.Controllers.Count}, games: {result.Games.Count}");
         return result;
@@ -194,54 +178,6 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
             else merged.Add(pc);
         }
         return merged;
-    }
-
-    /// <summary>
-    /// Resolves a controller's transitive inheritFrom chain into a single mapping list. Each level
-    /// is applied as an overlay onto the accumulated result from the root down: a child entry
-    /// whose Name matches a parent entry replaces it, a child's &lt;Unmap&gt; drops it, and names
-    /// the child doesn't mention are inherited unchanged. analogToDigital is the nearest level's
-    /// that states one, <c>none</c> included, so a controller with a stick of its own can switch
-    /// off the mirror its base has. A missing base controller or an inheritFrom cycle is logged
-    /// and stops the walk, so resolution never loops or throws.
-    /// </summary>
-    private (List<MappingEntry> Mappings, List<ControlEntry> Controls, AnalogToDigitalMode? AnalogToDigital) ResolveInheritedMappings(
-        ParsedController pc, Dictionary<string, ParsedController> byName, string path)
-    {
-        // Walk from pc up towards the root, collecting the chain leaf-first.
-        var chain = new List<ParsedController>();
-        var visited = new HashSet<string>();
-        ParsedController? current = pc;
-        while (current != null)
-        {
-            if (!visited.Add(current.Name))
-            {
-                _logger.Error($"Controller '{pc.Name}' in {path}: inheritFrom chain forms a cycle at '{current.Name}'; stopping resolution");
-                break;
-            }
-            chain.Add(current);
-
-            if (current.InheritFrom == null) break;
-            if (!byName.TryGetValue(current.InheritFrom, out ParsedController? baseController))
-            {
-                _logger.Error($"Controller '{current.Name}' in {path}: inheritFrom='{current.InheritFrom}' names a controller that does not exist; using accumulated mappings only");
-                break;
-            }
-            current = baseController;
-        }
-
-        // chain is leaf-first; fold root-first so each level's entries override the previous.
-        List<MappingEntry> mappings = [];
-        for (int i = chain.Count - 1; i >= 0; i--)
-            mappings = MappingOverlay.Apply(mappings, chain[i].OwnMappings, chain[i].OwnUnmaps);
-
-        // Controls inherit by the same rule, keyed on their own name.
-        List<ControlEntry> controls = [];
-        for (int i = chain.Count - 1; i >= 0; i--)
-            controls = MappingOverlay.ApplyControls(controls, chain[i].OwnControls, chain[i].OwnUnmaps);
-
-        AnalogToDigitalMode? a2d = chain.FirstOrDefault(c => c.StatesAnalogToDigital)?.AnalogToDigital;
-        return (mappings, controls, a2d);
     }
 
     /// <param name="Defaults">Every root <c>default</c> in reach, nearest first, with the file
