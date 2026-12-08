@@ -1,19 +1,29 @@
 namespace DynamicControls.InputMapping;
 
 /// <summary>
+/// Resolves a platform's controllers' <c>inheritFrom</c> chains, once
+/// <see cref="InputMappingLoader"/> has merged them across layers and platforms.
+/// </summary>
+public interface IControllerInheritance
+{
+    /// <summary>Resolves every controller in <paramref name="controllers"/>, in order.
+    /// <paramref name="path"/> names the platform's file in the log.</summary>
+    List<ControllerConfig> Resolve(List<ParsedController> controllers, string path);
+}
+
+/// <summary>
 /// Turns a platform's parsed controllers, already merged across layers and platforms, into
 /// <see cref="ControllerConfig"/>s with their <c>inheritFrom</c> chains resolved: each controller
 /// accumulates every ancestor's own mappings and controls, root ancestor first and its own last.
 /// Inheritance is transitive — a controller that inheritsFrom another which itself inheritsFrom a
 /// third accumulates all three levels. Which controller is the default is not its concern.
 /// </summary>
-internal sealed class ControllerInheritance(ILogger logger)
+public sealed class ControllerInheritance(ILogger logger) : IControllerInheritance
 {
     private readonly ILogger _logger = logger;
 
-    /// <summary>Resolves every controller in <paramref name="controllers"/>, in order.
-    /// <paramref name="path"/> names the platform's file in the log.</summary>
-    internal List<ControllerConfig> Resolve(List<ParsedController> controllers, string path)
+    /// <inheritdoc />
+    public List<ControllerConfig> Resolve(List<ParsedController> controllers, string path)
     {
         var byName = controllers.ToDictionary(pc => pc.Name);
         var resolved = new List<ControllerConfig>();

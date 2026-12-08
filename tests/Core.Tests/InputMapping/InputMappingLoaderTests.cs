@@ -8,9 +8,11 @@ namespace DynamicControls.Core.Tests.InputMapping;
 /// <summary>
 /// Unit tests for <see cref="InputMappingLoader"/>: which layers and platforms it reads, and how it
 /// merges what comes back — controllers and games User over Defaults, a root inheritFrom's base
-/// platform beneath, the default chosen nearest first — with each controller's own inheritFrom
-/// resolved by the real <see cref="ControllerInheritance"/>. The reader is a substitute, so each
-/// test states the files as read; reading one is <see cref="ControllersFileReaderTests"/>' job.
+/// platform beneath, the default chosen nearest first. The reader and inheritance are substitutes:
+/// each test states the files as read, and inheritance resolves each controller as its own mappings
+/// alone while recording what it was handed. Reading a file is
+/// <see cref="ControllersFileReaderTests"/>' job and resolving a chain
+/// <see cref="ControllerInheritanceTests"/>'.
 /// </summary>
 public class InputMappingLoaderTests
 {
@@ -18,13 +20,31 @@ public class InputMappingLoaderTests
 
     private readonly ILogger _logger = Substitute.For<ILogger>();
     private readonly IControllersFileReader _reader = Substitute.For<IControllersFileReader>();
+    private readonly IControllerInheritance _inheritance = Substitute.For<IControllerInheritance>();
     private readonly LayeredFileSystem _lfs = new(RootDir, TestFs.Create());
     private readonly InputMappingLoader _underTest;
 
+    /// <summary>The merged controllers the loader last handed to inheritance.</summary>
+    private List<ParsedController> _handedToInheritance = [];
+
     public InputMappingLoaderTests()
     {
-        _underTest = new InputMappingLoader(_logger, _lfs, _reader);
+        _inheritance.Resolve(Arg.Any<List<ParsedController>>(), Arg.Any<string>()).Returns(call =>
+        {
+            _handedToInheritance = call.Arg<List<ParsedController>>();
+            return [.. _handedToInheritance.Select(OwnOnly)];
+        });
+        _underTest = new InputMappingLoader(_logger, _lfs, _reader, _inheritance);
     }
+
+    /// <summary>A controller resolved as it was written, with nothing inherited.</summary>
+    private static ControllerConfig OwnOnly(ParsedController pc) => new()
+    {
+        Name = pc.Name,
+        AnalogToDigital = pc.AnalogToDigital,
+        Mappings = [.. pc.OwnMappings],
+        Controls = [.. pc.OwnControls],
+    };
 
     private void Shipped(string platform, ParsedFile file) => _reader.Read(_lfs.Defaults, PathOf(platform)).Returns(file);
 
@@ -223,7 +243,7 @@ public class InputMappingLoaderTests
     }
 
     [Fact]
-    public void LoadPlatformMapping_UserCopyOfABaseController_ReachesTheShippedVariantsInheritingFromIt()
+    public void LoadPlatformMapping_UserCopyOfABaseController_ReachesInheritanceInPlaceOfTheShippedOne()
     {
         // given a shipped 6-Button inheriting a 3-Button that mirrors left, and a User 3-Button
         // that moves A and states no mirror
@@ -231,16 +251,32 @@ public class InputMappingLoaderTests
             ParsedControllerOf("3-Button", analogToDigital: AnalogToDigitalMode.Left, mappings: [("A", "ButtonX")]),
             ParsedControllerOf("6-Button", inheritFrom: "3-Button", mappings: [("X", "ButtonLeftShoulder")]));
         Shipped(Platform, shipped with { Default = "6-Button" });
-        Users(Platform, ControllersFileOf(ParsedControllerOf("3-Button", mappings: [("A", "ButtonA")])));
+        ParsedController users3Button = ParsedControllerOf("3-Button", mappings: [("A", "ButtonA")]);
+        Users(Platform, ControllersFileOf(users3Button));
+
+        // when the loader runs
+        _underTest.LoadPlatformMapping(Platform);
+
+        // then inheritance is handed the user's 3-Button, not the shipped one, beside the shipped
+        // 6-Button: a controller is replaced before inheritance is resolved, so the shipped variant
+        // inherits the user's version whole, its mirror included
+        _handedToInheritance.Select(c => c.Name).ShouldBe(["3-Button", "6-Button"]);
+        _handedToInheritance[0].ShouldBeSameAs(users3Button);
+    }
+
+    [Fact]
+    public void LoadPlatformMapping_IsWhatInheritanceResolves_ForThePlatformsFile()
+    {
+        // given a file, and inheritance resolving its one controller to mappings it wasn't written with
+        Shipped(Platform, ControllersFileOf(ParsedControllerOf("6-Button", inheritFrom: "3-Button")));
+        var resolved = new ControllerConfig { Name = "6-Button", Mappings = [new MappingEntry { Name = "A", Input = "ButtonA" }] };
+        _inheritance.Resolve(Arg.Any<List<ParsedController>>(), PathOf(Platform)).Returns([resolved]);
 
         // when the loader runs
         var result = _underTest.LoadPlatformMapping(Platform)!;
 
-        // then the shipped 6-Button inherits the user's 3-Button whole, its mirror included: a
-        // controller is replaced before inheritance is resolved
-        ControllerConfig sixButton = result.Resolve("6-Button")!;
-        sixButton.Mappings.Select(m => (m.Name, m.Input)).ShouldBe([("A", "ButtonA"), ("X", "ButtonLeftShoulder")]);
-        sixButton.AnalogToDigital.ShouldBeNull();
+        // then the platform's controllers are inheritance's answer, asked about the platform's file
+        result.Controllers.ShouldHaveSingleItem().ShouldBeSameAs(resolved);
     }
 
     // ---- Root inheritFrom: a base platform's controllers ----
@@ -285,7 +321,7 @@ public class InputMappingLoaderTests
     }
 
     [Fact]
-    public void LoadPlatformMapping_RootInheritFrom_ControllerLevelInheritanceCrossesFileBoundary()
+    public void LoadPlatformMapping_RootInheritFrom_HandsInheritanceTheBaseFilesControllersToo()
     {
         // given a base defining 3-Button and a platform adding a 6-Button that inherits from it
         Shipped("_SharedBase", ControllersFileOf(ParsedControllerOf("3-Button", mappings: [("A", "ButtonX"), ("Start", "ButtonStart")])));
@@ -293,12 +329,12 @@ public class InputMappingLoaderTests
         Shipped(Platform, own with { Default = "6-Button", InheritFrom = "_SharedBase" });
 
         // when the loader runs
-        var result = _underTest.LoadPlatformMapping(Platform)!;
+        _underTest.LoadPlatformMapping(Platform);
 
-        // then 6-Button's inheritFrom resolves against the merged set, the base file's included
-        result.Controllers.Select(c => c.Name).ShouldBe(["3-Button", "6-Button"]);
-        result.Controllers[1].Mappings.Select(m => (m.Name, m.Input))
-            .ShouldBe([("A", "ButtonX"), ("Start", "ButtonStart"), ("Y", "ButtonY")]);
+        // then inheritance gets the merged set in one list, so 6-Button's inheritFrom can reach a
+        // controller from the base file
+        _handedToInheritance.Select(c => c.Name).ShouldBe(["3-Button", "6-Button"]);
+        _inheritance.Received(1).Resolve(Arg.Any<List<ParsedController>>(), Arg.Any<string>());
     }
 
     [Fact]

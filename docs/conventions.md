@@ -79,6 +79,14 @@ Example: `LayoutResolver.Resolve` builds a `List<ILayoutElement>` locally, accum
 
 A test exercising one class with mocked collaborators belongs in `Core.Tests`. A test wiring several production classes together — whether with the filesystem substituted or with the real fixture tree — belongs in `Core.IntegrationTests`. Coverage on the two projects is reported independently so the unit signal stays separable from the integration signal.
 
+### Seams
+
+A seam is not only for I/O. A simple subsystem — read a file, do something with it in a service, return it — needs little more than the filesystem mocked, but as one grows, the pieces with rules of their own get seams too:
+
+- **Give a collaborator an interface** when its consumer's tests would otherwise re-test its rules, and substitute it there (`IInputMappingResolver` in `InputMappingServiceTests`, `IControllerInheritance` in `InputMappingLoaderTests`). Its own test class covers those rules once.
+- **Keep a trivial helper concrete** when it has no rules worth isolating (`MappingOverlay`, `GameKeys`); its consumers' tests run it.
+- **Keep a subsystem test over the real wiring.** A substitute can answer what the real class never would — an untrimmed name, an empty value where it gives null — so the edges where one piece's output becomes another's input are checked with both real.
+
 ### Naming
 
 - One test class per production class: `ClassUnderTestTests.cs`

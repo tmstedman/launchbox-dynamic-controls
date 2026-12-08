@@ -59,7 +59,7 @@ public class ShippedControllersTests
     }
 
     private static InputMappingLoader Loader(ILogger logger) =>
-        new(logger, new LayeredFileSystem(Root, new SystemFileSystem()), new ControllersFileReader(logger));
+        new(logger, new LayeredFileSystem(Root, new SystemFileSystem()), new ControllersFileReader(logger), new ControllerInheritance(logger));
 
     [Fact]
     public void NoShippedFile_HasAGameEntry()

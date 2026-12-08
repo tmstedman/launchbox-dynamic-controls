@@ -32,7 +32,7 @@ internal static class InputMappingFactory
     {
         config ??= new GlobalConfig();
 
-        var loader = new InputMappingLoader(logger, lfs, new ControllersFileReader(logger));
+        var loader = new InputMappingLoader(logger, lfs, new ControllersFileReader(logger), new ControllerInheritance(logger));
         var resolver = new InputMappingResolver(logger);
 
         if (providers == null)
