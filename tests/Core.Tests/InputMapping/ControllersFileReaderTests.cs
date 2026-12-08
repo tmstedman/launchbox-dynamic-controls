@@ -5,23 +5,23 @@ namespace DynamicControls.Core.Tests.InputMapping;
 
 /// <summary>
 /// Unit tests for <see cref="ControllersFileReader"/>: one layer's Controllers.xml read as written,
-/// with nothing merged and no inheritance resolved. The filesystem is a substitute, so each test
-/// supplies the file's XML as a string.
+/// with nothing merged and no inheritance resolved. The layer is rooted over a substitute
+/// filesystem, so each test supplies the file's XML as a string at the path the layer joins.
 /// </summary>
 public class ControllersFileReaderTests
 {
-    private const string RootDir = @"C:\plugin";
+    private static readonly string LayerDir = Path.Combine(@"C:\plugin", "Defaults");
     private static readonly string Relative = Path.Combine("Platforms", "Sega Genesis", "Controllers.xml");
-    private static readonly string FullPath = Path.Combine(RootDir, "Defaults", Relative);
+    private static readonly string FullPath = Path.Combine(LayerDir, Relative);
 
     private readonly ILogger _logger = Substitute.For<ILogger>();
     private readonly IFileSystem _fs = TestFs.Create();
-    private readonly LayeredFileSystem _lfs;
+    private readonly RootedFileSystem _layer;
     private readonly ControllersFileReader _underTest;
 
     public ControllersFileReaderTests()
     {
-        _lfs = new LayeredFileSystem(RootDir, _fs);
+        _layer = new RootedFileSystem(LayerDir, _fs);
         _underTest = new ControllersFileReader(_logger);
     }
 
@@ -30,7 +30,7 @@ public class ControllersFileReaderTests
         byte[] bytes = Encoding.UTF8.GetBytes(xml);
         _fs.FileExists(FullPath).Returns(true);
         _fs.OpenRead(FullPath).Returns(_ => new MemoryStream(bytes));
-        return _underTest.Read(_lfs.Defaults, Relative)!;
+        return _underTest.Read(_layer, Relative)!;
     }
 
     private GameMappingConfig ReadGame(string gameXml) =>
@@ -43,7 +43,7 @@ public class ControllersFileReaderTests
     {
         // given a layer with no controllers file
         // when it is read
-        var result = _underTest.Read(_lfs.User, Relative);
+        var result = _underTest.Read(_layer, Relative);
 
         // then there is nothing to merge from it
         result.ShouldBeNull();
@@ -58,7 +58,7 @@ public class ControllersFileReaderTests
         _fs.OpenRead(FullPath).Returns(stream);
 
         // when it is read
-        _underTest.Read(_lfs.Defaults, Relative);
+        _underTest.Read(_layer, Relative);
 
         // then the reader, which opened it, has closed it
         stream.CanRead.ShouldBeFalse();
