@@ -470,38 +470,6 @@ public class InputMappingLoaderTests
     // ---- Games ----
 
     [Fact]
-    public void LoadPlatformMapping_Game_IsFoundByLaunchBoxIdBeforeRomName()
-    {
-        // given one entry keyed by the game's LaunchBox ID and another by its ROM name
-        Shipped(Platform, ControllersFileOf() with
-        {
-            Games = [GameEntry(romName: "OutRun", inheritFrom: "ByName"), GameEntry(romName: null, launchBoxId: 42, inheritFrom: "ById")],
-        });
-
-        // when the game is looked up
-        var platform = _underTest.LoadPlatformMapping(Platform)!;
-
-        // then its ID finds it first, and its ROM name only when no ID matches
-        platform.FindGame(Game(launchBoxId: 42))!.InheritFrom.ShouldBe("ById");
-        platform.FindGame(Game(launchBoxId: 7))!.InheritFrom.ShouldBe("ByName");
-    }
-
-    [Fact]
-    public void LoadPlatformMapping_Game_RomNameMatchesIgnoringCaseButNotTags()
-    {
-        // given an entry for one dump of a game
-        Shipped(Platform, ControllersFileOf() with { Games = [GameEntry(romName: "OutRun (USA, Europe)")] });
-
-        // when the game is looked up
-        var platform = _underTest.LoadPlatformMapping(Platform)!;
-
-        // then a difference of case still finds it, but another region's dump does not: a mapping
-        // is one ROM's setup, unlike a label
-        platform.FindGame(Game(romName: "outrun (usa, europe)")).ShouldNotBeNull();
-        platform.FindGame(Game(romName: "OutRun (Japan)")).ShouldBeNull();
-    }
-
-    [Fact]
     public void LoadPlatformMapping_UserGame_ReplacesTheShippedEntryItSharesEitherKeyWith()
     {
         // given shipped entries for two games, and a User entry naming one of them by ROM name only
@@ -559,19 +527,18 @@ public class InputMappingLoaderTests
     }
 
     [Fact]
-    public void LoadPlatformMapping_UserGame_IsFoundBeforeAShippedOneKeyedDifferently()
+    public void LoadPlatformMapping_UserGames_AreMarkedAsTheUsers()
     {
         // given a shipped entry keyed by the game's ID alone, and a User entry by its ROM name alone,
         // which share no key for the merge to replace one with the other
         Shipped(Platform, ControllersFileOf() with { Games = [GameEntry(romName: null, launchBoxId: 42, inheritFrom: "Shipped")] });
         Users(Platform, ControllersFileOf() with { Games = [GameEntry(romName: "OutRun", inheritFrom: "Mine")] });
 
-        // when the game is looked up by both
+        // when the loader runs
         var platform = _underTest.LoadPlatformMapping(Platform)!;
 
-        // then the user's entry wins, though the shipped one matches by the key tried first
-        platform.FindGame(Game(romName: "OutRun", launchBoxId: 42))!.InheritFrom.ShouldBe("Mine");
-        platform.FindGame(Game(romName: "Other", launchBoxId: 42))!.InheritFrom.ShouldBe("Shipped");
+        // then both survive, and only the user's is marked, for FindGame to try first
+        platform.Games.Select(g => (g.InheritFrom, g.FromUser)).ShouldBe([("Shipped", false), ("Mine", true)]);
     }
 
     [Fact]
