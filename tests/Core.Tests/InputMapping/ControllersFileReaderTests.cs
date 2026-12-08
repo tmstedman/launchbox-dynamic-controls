@@ -374,6 +374,18 @@ public class ControllersFileReaderTests
     }
 
     [Fact]
+    public void Read_GameKeyedByLaunchBoxIdAlone_IsKept()
+    {
+        // given an entry giving only the game's LaunchBox ID, which covers every ROM filed under it
+        var result = ReadGame("<Game launchBoxId='42' inheritFrom='Pad' />");
+
+        // then it is kept with no ROM name, and nothing is reported
+        result.LaunchBoxId.ShouldBe(42);
+        result.RomName.ShouldBeNull();
+        _logger.DidNotReceive().Error(Arg.Any<string>());
+    }
+
+    [Fact]
     public void Read_GameEmptyLaunchBoxId_IsAbsent()
     {
         // given an entry with an empty launchBoxId beside its ROM name
