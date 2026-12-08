@@ -66,6 +66,21 @@ public class ControllersFileReaderTests
     }
 
     [Fact]
+    public void Read_FileThatIsNotWellFormed_IsClosedWhenTheParseThrows()
+    {
+        // given a file cut off mid-element
+        var stream = new MemoryStream(Encoding.UTF8.GetBytes("<Controllers><oops"));
+        _fs.FileExists(FullPath).Returns(true);
+        _fs.OpenRead(FullPath).Returns(stream);
+
+        // when it is read, the parse throws
+        Should.Throw<XmlException>(() => _underTest.Read(_layer, Relative));
+
+        // then the file is closed all the same, so the user's editor can save the fix
+        stream.CanRead.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Read_NamesTheFileByItsFullPathInTheLog()
     {
         // given a file with a typo'd root child
