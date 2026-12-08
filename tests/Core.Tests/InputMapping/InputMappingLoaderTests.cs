@@ -46,9 +46,14 @@ public class InputMappingLoaderTests
         Controls = [.. pc.OwnControls],
     };
 
-    private void Shipped(string platform, ParsedFile file) => _reader.Read(_lfs.Defaults, PathOf(platform)).Returns(file);
+    /// <summary>Has the reader hand back <paramref name="file"/> for the platform's shipped copy,
+    /// named by its full path as the real reader names it.</summary>
+    private void Shipped(string platform, ParsedFile file) => Reads(_lfs.Defaults, platform, file);
 
-    private void Users(string platform, ParsedFile file) => _reader.Read(_lfs.User, PathOf(platform)).Returns(file);
+    private void Users(string platform, ParsedFile file) => Reads(_lfs.User, platform, file);
+
+    private void Reads(RootedFileSystem layer, string platform, ParsedFile file) =>
+        _reader.Read(layer, PathOf(platform)).Returns(file with { Path = layer.FullPath(PathOf(platform)) });
 
     private static string PathOf(string platform) => Path.Combine("Platforms", platform.SafeFileName(), "Controllers.xml");
 
@@ -168,6 +173,20 @@ public class InputMappingLoaderTests
         // then the typo is reported and costs nothing but its own line: the shipped default stands
         _logger.Received().Error(Arg.Is<string>(s => s.Contains("6-Buton") && s.Contains("names no controller")));
         result.Resolve(null)!.Name.ShouldBe("6-Button");
+    }
+
+    [Fact]
+    public void LoadPlatformMapping_RootDefaultNamingNoController_NamesTheFileItIsIn()
+    {
+        // given a user file whose default is misspelt, over a shipped one with a default of its own
+        Shipped(Platform, ControllersFileOf(ParsedControllerOf("6-Button")) with { Default = "6-Button" });
+        Users(Platform, ControllersFileOf() with { Default = "6-Buton" });
+
+        // when the loader runs
+        _underTest.LoadPlatformMapping(Platform);
+
+        // then the error names the user's file, the one the typo is in, not the shipped copy
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("6-Buton") && s.Contains(_lfs.User.FullPath(PathOf(Platform)))));
     }
 
     [Fact]
