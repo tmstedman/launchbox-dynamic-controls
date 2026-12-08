@@ -26,14 +26,16 @@ public interface IInputMappingLoader
 }
 
 /// <summary>
-/// Production implementation: filesystem and XML parsing run lazily on each call (no caching);
-/// platform names are sanitized via <c>SafeFileName</c> before being joined into the lookup path.
+/// Production implementation: works out which layers and platforms to read, has
+/// <paramref name="reader"/> read each file, and merges and resolves what comes back, lazily on
+/// each call (no caching). Platform names are sanitized via <c>SafeFileName</c> before being
+/// joined into the lookup path.
 /// </summary>
-public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputMappingLoader
+public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs, IControllersFileReader reader) : IInputMappingLoader
 {
     private readonly ILogger _logger = logger;
     private readonly LayeredFileSystem _lfs = lfs;
-    private readonly ControllersFileParser _parser = new(logger);
+    private readonly IControllersFileReader _reader = reader;
     private readonly ControllerInheritance _inheritance = new(logger);
 
     /// <inheritdoc />
@@ -101,13 +103,10 @@ public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs) : IInputM
     private ParsedPlatform? LoadControllersRaw(string platform, HashSet<string> visited)
     {
         string relative = ControllersPath(platform);
-        bool defaultsExists = _lfs.Defaults.FileExists(relative);
-        bool userExists = _lfs.User.FileExists(relative);
-        _logger.Debug($"Controllers '{relative}' — defaults: {(defaultsExists ? "found" : "missing")}, user: {(userExists ? "found" : "missing")}");
-        if (!defaultsExists && !userExists) return null;
-
-        ParsedFile? shipped = defaultsExists ? _parser.Parse(_lfs.Defaults.OpenRead(relative), Path.Combine("Defaults", relative)) : null;
-        ParsedFile? user = userExists ? _parser.Parse(_lfs.User.OpenRead(relative), Path.Combine("User", relative)) : null;
+        ParsedFile? shipped = _reader.Read(_lfs.Defaults, relative);
+        ParsedFile? user = _reader.Read(_lfs.User, relative);
+        _logger.Debug($"Controllers '{relative}' — defaults: {(shipped != null ? "found" : "missing")}, user: {(user != null ? "found" : "missing")}");
+        if (shipped == null && user == null) return null;
 
         List<ParsedController> own = MergeControllers(shipped?.Controllers ?? [], user?.Controllers ?? []);
         List<GameMappingConfig> games = MergeGames(shipped?.Games ?? [], user?.Games ?? []);

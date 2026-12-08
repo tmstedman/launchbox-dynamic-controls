@@ -4,11 +4,15 @@ namespace DynamicControls.InputMapping;
 
 /// <summary>One layer's Controllers file as written: its controllers, its games and its root
 /// inheritFrom and default.</summary>
-internal sealed record ParsedFile(string Path, List<ParsedController> Controllers, List<GameMappingConfig> Games, string? InheritFrom, string? Default);
+/// <param name="Path">The file, as named in the log.</param>
+/// <param name="InheritFrom">The root's inheritFrom: null when absent, empty when the file states
+/// that it inherits from nothing.</param>
+public sealed record ParsedFile(string Path, List<ParsedController> Controllers, List<GameMappingConfig> Games, string? InheritFrom, string? Default);
 
+/// <summary>One &lt;Controller&gt; as written, before its inheritFrom chain is resolved.</summary>
 /// <param name="StatesAnalogToDigital">The controller sets analogToDigital itself, <c>none</c>
 /// included, rather than inheriting its base's.</param>
-internal sealed record ParsedController(
+public sealed record ParsedController(
     string Name,
     bool StatesAnalogToDigital,
     AnalogToDigitalMode? AnalogToDigital,
@@ -18,19 +22,36 @@ internal sealed record ParsedController(
     List<ControlEntry> OwnControls);
 
 /// <summary>
+/// Reads one layer's copy of a platform's Controllers.xml. The I/O seam for
+/// <see cref="InputMappingLoader"/>, which decides which layers and platforms to read and merges
+/// what comes back.
+/// </summary>
+public interface IControllersFileReader
+{
+    /// <summary>The file at <paramref name="relative"/> in <paramref name="layer"/>, as written;
+    /// null when that layer has no such file.</summary>
+    ParsedFile? Read(RootedFileSystem layer, string relative);
+}
+
+/// <summary>
 /// Reads one Controllers.xml, as written, into <see cref="ParsedFile"/>: nothing is merged with
 /// another layer and no inheritance is resolved, so what comes back is what the file says. A
 /// malformed entry is logged and skipped, so a typo costs the line it is on.
 /// </summary>
-internal sealed class ControllersFileParser(ILogger logger)
+public sealed class ControllersFileReader(ILogger logger) : IControllersFileReader
 {
     private readonly ILogger _logger = logger;
 
-    /// <summary>Parses <paramref name="openedStream"/>, which it disposes. <paramref name="path"/>
-    /// names the file in the log.</summary>
-    internal ParsedFile Parse(Stream openedStream, string path)
+    /// <inheritdoc />
+    public ParsedFile? Read(RootedFileSystem layer, string relative)
     {
-        using Stream stream = openedStream;
+        if (!layer.FileExists(relative)) return null;
+        using Stream stream = layer.OpenRead(relative);
+        return Parse(stream, layer.FullPath(relative));
+    }
+
+    private ParsedFile Parse(Stream stream, string path)
+    {
         var doc = new XmlDocument();
         doc.Load(stream);
         XmlElement root = doc.DocumentElement!;
