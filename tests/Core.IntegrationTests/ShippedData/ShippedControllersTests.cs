@@ -33,8 +33,7 @@ public class ShippedControllersTests
     {
         var logger = new ErrorRecordingLogger();
 
-        PlatformControllersConfig? result =
-            new InputMappingLoader(logger, new LayeredFileSystem(Root, new SystemFileSystem())).LoadPlatformMapping(platform);
+        PlatformControllersConfig? result = Loader(logger).LoadPlatformMapping(platform);
 
         logger.Errors.ShouldBeEmpty();
         result.ShouldNotBeNull();
@@ -54,11 +53,13 @@ public class ShippedControllersTests
     [InlineData("Sega Saturn", "3D Control Pad", null)]
     public void InheritingController_MirrorsTheStickItInherits(string platform, string controller, AnalogToDigitalMode? expected)
     {
-        PlatformControllersConfig result =
-            new InputMappingLoader(new ErrorRecordingLogger(), new LayeredFileSystem(Root, new SystemFileSystem())).LoadPlatformMapping(platform)!;
+        PlatformControllersConfig result = Loader(new ErrorRecordingLogger()).LoadPlatformMapping(platform)!;
 
         result.Resolve(controller)!.AnalogToDigital.ShouldBe(expected);
     }
+
+    private static InputMappingLoader Loader(ILogger logger) =>
+        new(logger, new LayeredFileSystem(Root, new SystemFileSystem()), new ControllersFileReader(logger));
 
     [Fact]
     public void NoShippedFile_HasAGameEntry()

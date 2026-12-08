@@ -1155,6 +1155,57 @@ public class InputMappingSubsystemTests
     }
 
     [Fact]
+    public void Load_UserFileWithAnEmptyRootInheritFrom_DropsTheShippedPointer()
+    {
+        // Shipped Sega CD points at Sega Genesis; the User Sega CD file inherits from nothing. The
+        // reader has to keep the empty value apart from an absent one for the loader to see it.
+        _dc.WritePlatform("Sega CD", """<Controllers inheritFrom="Sega Genesis" />""");
+        _dc.WritePlatform(Platform, """
+            <Controllers default="Pad">
+              <Controller name="Pad">
+                <Mapping name="A" input="ButtonA" />
+              </Controller>
+            </Controllers>
+            """);
+        _dc.WriteUserPlatform("Sega CD", """
+            <Controllers inheritFrom="">
+              <Controller name="Mouse">
+                <Mapping name="Left" input="ButtonB" />
+              </Controller>
+            </Controllers>
+            """);
+
+        ResolvedMapping mapping = Build().Load(Game(platform: "Sega CD", romName: "Sonic CD"));
+
+        // Only the user's own controller is left to answer
+        mapping.ButtonToInput["Left"].ShouldBe(["ButtonB"]);
+        mapping.ButtonToInput.ContainsKey("A").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Load_PaddedDefaultAndInheritFrom_StillNameTheirControllers()
+    {
+        // A default and a controller's inheritFrom written with stray spaces: the reader trims
+        // them, and the loader then matches them against the controllers' names
+        _dc.WritePlatform(Platform, """
+            <Controllers default=" 6-Button ">
+              <Controller name="3-Button">
+                <Mapping name="A" input="ButtonA" />
+              </Controller>
+              <Controller name="6-Button" inheritFrom=" 3-Button ">
+                <Mapping name="X" input="ButtonX" />
+              </Controller>
+            </Controllers>
+            """);
+
+        ResolvedMapping mapping = Build().Load(Game(romName: "OutRun"));
+
+        // 6-Button is the default, and has 3-Button's A beside its own X
+        mapping.ButtonToInput["A"].ShouldBe(["ButtonA"]);
+        mapping.ButtonToInput["X"].ShouldBe(["ButtonX"]);
+    }
+
+    [Fact]
     public void Load_UserGameEntry_ReplacesTheShippedEntry()
     {
         // Defaults game entry has A→ButtonA; User game entry remaps A→ButtonB.
