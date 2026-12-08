@@ -1,8 +1,9 @@
 namespace DynamicControls.InputMapping;
 
 /// <summary>
-/// What makes two <c>&lt;Game&gt;</c> entries one game: the parser uses it to refuse a game stated
-/// twice in a file, and the merge to find the shipped entries a user's replaces.
+/// What makes two <c>&lt;Game&gt;</c> entries one game: <see cref="ControllersFileReader"/> uses it
+/// to refuse a game stated twice in a file, and <see cref="InputMappingLoader"/>'s merge to find
+/// the shipped entries a user's replaces.
 /// </summary>
 internal static class GameKeys
 {

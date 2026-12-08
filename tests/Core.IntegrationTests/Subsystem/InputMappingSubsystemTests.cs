@@ -7,7 +7,9 @@ namespace DynamicControls.Core.IntegrationTests.Subsystem;
 
 /// <summary>
 /// Verifies the input-mapping pipeline with its real internal wiring intact:
-/// <see cref="InputMappingLoader"/> (XML parsing) → <see cref="PerGameMappingProvider"/> /
+/// <see cref="ControllersFileReader"/> (XML parsing) → <see cref="InputMappingLoader"/> (layer
+/// and platform merge) → <see cref="ControllerInheritance"/> (inheritFrom chains) →
+/// <see cref="PerGameMappingProvider"/> /
 /// <see cref="PlatformDefaultMappingProvider"/> (provider chain) → <see cref="InputMappingProviders"/>
 /// (priority + filtering) → <see cref="InputMappingResolver"/> (forward/reverse build +
 /// <see cref="AnalogToDigitalMirror"/>) → <see cref="InputMappingService"/>
