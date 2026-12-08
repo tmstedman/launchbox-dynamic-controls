@@ -81,11 +81,11 @@ A test exercising one class with mocked collaborators belongs in `Core.Tests`. A
 
 ### Seams
 
-A seam is not only for I/O. A simple subsystem — read a file, do something with it in a service, return it — needs little more than the filesystem mocked, but as one grows, the pieces with rules of their own get seams too:
+A seam is not only for I/O. A simple subsystem reads a file, does something with it in a service and returns it, so it needs little more than the filesystem mocked. As a subsystem grows, the pieces with rules of their own get seams too:
 
 - **Give a collaborator an interface** when its consumer's tests would otherwise re-test its rules, and substitute it there (`IInputMappingResolver` in `InputMappingServiceTests`, `IControllerInheritance` in `InputMappingLoaderTests`). Its own test class covers those rules once.
 - **Keep a trivial helper concrete** when it has no rules worth isolating (`MappingOverlay`, `GameKeys`); its consumers' tests run it.
-- **Keep a subsystem test over the real wiring.** A substitute can answer what the real class never would — an untrimmed name, an empty value where it gives null — so the edges where one piece's output becomes another's input are checked with both real.
+- **Keep a subsystem test over the real wiring.** A substitute can answer what the real class never would, such as an untrimmed name, or an empty value where the real one gives null. So check with both real wherever one piece's output becomes another's input.
 
 ### Naming
 
@@ -119,7 +119,7 @@ A type's file name matches its primary type. Multiple records in one file are fi
 - **`*Service`** — a subsystem entry point. Expect a factory in `Composition/` and a subsystem-tier test to exist alongside it. `ControllerOverlayService` is the exception: it is the orchestrator that runs the subsystems, not one of them.
 - **`*Resolver`** — turns inputs into a resolved value. Normally internal to one subsystem (`LayoutResolver`, `TemplateImageResolver`, `InputImageResolver`).
 - **`*Loader`** — finds a subsystem's files and parses them, itself or through a `*Reader`. Several also merge the `Defaults\`/`User\` layers or resolve `inheritFrom` chains while doing it (`ConfigLoader`, `InputLabelsLoader`, `InputMappingLoader`). `TemplateLoader` deliberately does not, leaving style inheritance and image lookup to `LayoutResolver` — so don't assume a loader is a pure parser without checking.
-- **`*Reader`** — reads and parses one file at a location it is given, behind an interface the `*Loader` using it mocks in its tests; the loader decides which files (`RetroArchConfigFileReader` for the cfg cascade, `ControllersFileReader` for each layer and base platform).
+- **`*Reader`** — reads and parses one file at a location it is given, behind an interface its `*Loader` mocks in tests. The loader decides which files: `RetroArchConfigFileReader` reads each file of the cfg cascade, `ControllersFileReader` each layer and base platform.
 - **`*Config` / `*Node` / `*Entry`** — XML deserialisation targets; see [Raw config DTOs](#1-raw-config-dtos) for which of the three applies.
 
 `StaticImageResolver` is the case that fixes the first two rules in place. It is called from outside its namespace like a subsystem entry point, but it is a file lookup that short-circuits the pipeline rather than a phase of it, so it stays a `*Resolver` — see [architecture.md](architecture.md#subsystems-as-the-unit-of-work-and-the-unit-of-test).
