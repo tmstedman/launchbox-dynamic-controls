@@ -46,8 +46,9 @@ public class ControllersFileReaderTests
         // when it is read
         var result = _underTest.Read(_layer, Relative);
 
-        // then there is nothing to merge from it
+        // then there is nothing to merge from it, and the log says where it looked
         result.ShouldBeNull();
+        _logger.Received().Debug(Arg.Is<string>(s => s.Contains("No Controllers file") && s.Contains(FullPath)));
     }
 
     [Fact]
