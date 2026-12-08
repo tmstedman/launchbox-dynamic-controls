@@ -6,7 +6,8 @@ namespace DynamicControls.InputMapping;
 /// </summary>
 public interface IControllerInheritance
 {
-    /// <summary>Resolves every controller in <paramref name="controllers"/>, in order.
+    /// <summary>Resolves every controller in <paramref name="controllers"/>, in order; a second
+    /// controller with a name already taken is logged and skipped.
     /// <paramref name="path"/> names the platform's file in the log.</summary>
     List<ControllerConfig> Resolve(List<ParsedController> controllers, string path);
 }
@@ -25,9 +26,16 @@ public sealed class ControllerInheritance(ILogger logger) : IControllerInheritan
     /// <inheritdoc />
     public List<ControllerConfig> Resolve(List<ParsedController> controllers, string path)
     {
-        var byName = controllers.ToDictionary(pc => pc.Name);
-        var resolved = new List<ControllerConfig>();
+        var byName = new Dictionary<string, ParsedController>();
+        var unique = new List<ParsedController>();
         foreach (ParsedController pc in controllers)
+        {
+            if (byName.TryAdd(pc.Name, pc)) unique.Add(pc);
+            else _logger.Error($"Skipping the second controller named '{pc.Name}' in {path}: the name is already taken");
+        }
+
+        var resolved = new List<ControllerConfig>();
+        foreach (ParsedController pc in unique)
         {
             (List<MappingEntry> inheritedMappings, List<ControlEntry> inheritedControls, AnalogToDigitalMode? a2d) =
                 ResolveChain(pc, byName, path);
