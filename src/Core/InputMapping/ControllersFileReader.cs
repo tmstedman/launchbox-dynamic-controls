@@ -45,8 +45,12 @@ public sealed class ControllersFileReader(ILogger logger) : IControllersFileRead
     /// <inheritdoc />
     public ParsedFile? Read(RootedFileSystem layer, string relative)
     {
-        if (!layer.FileExists(relative)) return null;
         string path = layer.FullPath(relative);
+        if (!layer.FileExists(relative))
+        {
+            _logger.Debug($"No Controllers file at {path}");
+            return null;
+        }
         // Logged before parsing, since a file that isn't well-formed throws an exception naming no file
         _logger.Debug($"Reading Controllers file {path}");
         using Stream stream = layer.OpenRead(relative);

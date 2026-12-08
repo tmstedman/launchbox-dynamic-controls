@@ -110,7 +110,6 @@ public class InputMappingLoader(
         string relative = ControllersPath(platform);
         ParsedFile? shipped = _reader.Read(_lfs.Defaults, relative);
         ParsedFile? user = _reader.Read(_lfs.User, relative);
-        _logger.Debug($"Controllers '{relative}' — defaults: {(shipped != null ? "found" : "missing")}, user: {(user != null ? "found" : "missing")}");
         if (shipped == null && user == null) return null;
 
         List<ParsedController> own = MergeControllers(shipped?.Controllers ?? [], user?.Controllers ?? []);
