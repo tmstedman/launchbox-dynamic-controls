@@ -1,3 +1,4 @@
+using System.Xml;
 using DynamicControls.InputMapping;
 using NSubstitute;
 
@@ -72,6 +73,20 @@ public class ControllersFileReaderTests
 
         // then the error names the file where the user can open it
         _logger.Received().Error(Arg.Is<string>(s => s.Contains(FullPath)));
+    }
+
+    [Fact]
+    public void Read_FileThatIsNotWellFormed_IsNamedInTheLogBeforeItThrows()
+    {
+        // given a file cut off mid-element
+        _fs.FileExists(FullPath).Returns(true);
+        _fs.OpenRead(FullPath).Returns(_ => new MemoryStream(Encoding.UTF8.GetBytes("<Controllers><oops")));
+
+        // when it is read, the parse throws an exception that names no file
+        Should.Throw<XmlException>(() => _underTest.Read(_layer, Relative));
+
+        // then the log already names the file it was reading
+        _logger.Received().Debug(Arg.Is<string>(s => s.Contains(FullPath)));
     }
 
     [Fact]
