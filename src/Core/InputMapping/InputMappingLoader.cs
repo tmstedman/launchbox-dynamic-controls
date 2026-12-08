@@ -27,16 +27,21 @@ public interface IInputMappingLoader
 
 /// <summary>
 /// Production implementation: works out which layers and platforms to read, has
-/// <paramref name="reader"/> read each file, and merges and resolves what comes back, lazily on
-/// each call (no caching). Platform names are sanitized via <c>SafeFileName</c> before being
-/// joined into the lookup path.
+/// <paramref name="reader"/> read each file, merges what comes back and has
+/// <paramref name="inheritance"/> resolve each controller's chain, lazily on each call (no
+/// caching). Platform names are sanitized via <c>SafeFileName</c> before being joined into the
+/// lookup path.
 /// </summary>
-public class InputMappingLoader(ILogger logger, LayeredFileSystem lfs, IControllersFileReader reader) : IInputMappingLoader
+public class InputMappingLoader(
+    ILogger logger,
+    LayeredFileSystem lfs,
+    IControllersFileReader reader,
+    IControllerInheritance inheritance) : IInputMappingLoader
 {
     private readonly ILogger _logger = logger;
     private readonly LayeredFileSystem _lfs = lfs;
     private readonly IControllersFileReader _reader = reader;
-    private readonly ControllerInheritance _inheritance = new(logger);
+    private readonly IControllerInheritance _inheritance = inheritance;
 
     /// <inheritdoc />
     public PlatformControllersConfig? LoadPlatformMapping(string platform)
