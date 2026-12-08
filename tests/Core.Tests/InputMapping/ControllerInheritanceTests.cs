@@ -46,6 +46,19 @@ public class ControllerInheritanceTests
     }
 
     [Fact]
+    public void Resolve_TwoControllersWithOneName_KeepsTheFirstAndLogsTheSecond()
+    {
+        // given two controllers sharing a name
+        var result = Resolve(
+            ParsedControllerOf("Pad", mappings: [("A", "ButtonA")]),
+            ParsedControllerOf("Pad", mappings: [("A", "ButtonB")]));
+
+        // then the first is resolved, and the second is reported rather than thrown on
+        result.ShouldHaveSingleItem().Mappings.Select(m => (m.Name, m.Input)).ShouldBe([("A", "ButtonA")]);
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'Pad'") && s.Contains("already taken")));
+    }
+
+    [Fact]
     public void Resolve_InheritFrom_PrependsTheBasesMappingsBeforeItsOwn()
     {
         // given 6-Button inheriting from 3-Button
