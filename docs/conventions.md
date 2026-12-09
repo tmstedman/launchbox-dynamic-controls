@@ -21,6 +21,8 @@ Types that exist as XML deserialisation targets. They mirror the on-disk schema 
 
 Examples: `LayoutDocument`, `InputLabelsConfig`, `InputMappingConfig`, every `*Node` type in `Templates/LayoutDocument.cs`.
 
+A loader that reads through a `*Reader` (see [Class name suffixes](#class-name-suffixes)) is handed **`Parsed*`** records instead: `ParsedFile` and `ParsedController` from `ControllersFileReader`, one file as written, before the loader merges layers or resolves anything. They are positional records, since the reader builds each once from a finished parse. They keep `List<T>` collections and carry this layer's `*Config`/`*Entry` DTOs, and like those they go no further than the loader.
+
 These look "dated" by modern .NET standards. That's intentional — the deserialiser needs setters and no-arg constructors. Don't fight this layer.
 
 > **Rule**: XML/disk DTOs are mutable, suffix `Config` or `Node`, and never escape the loader that produces them.
