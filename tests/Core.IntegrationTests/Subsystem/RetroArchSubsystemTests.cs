@@ -349,6 +349,30 @@ public class RetroArchSubsystemTests
     }
 
     [Fact]
+    public void Load_CfgPicksAVariantNamedWithStraySpaces_StillFindsTheController()
+    {
+        // The per-core xml names the id=257 variant " 3-Button "; the platform's controller is
+        // "3-Button", as Controllers.xml's reader trims names. The core's name is trimmed too, so
+        // the two still match.
+        StageRetroArchCfg();
+        StageCoreInfo(
+            coreDll: CoreDll,
+            displayName: CoreDisplayName);
+        StageCoreXml((" 3-Button ", "257"));
+        StageGameCfg(SelectDevice("257"));
+
+        InputMappingConfig? result = Resolve(
+            Game(
+                emulatorPath: RetroArchExe,
+                romDirectory: RomDir,
+                retroArchCore: CoreDll),
+            GenesisPlatform());
+
+        result.ShouldNotBeNull();
+        result.Controller.ShouldBe("3-Button");
+    }
+
+    [Fact]
     public void Load_CfgAndRmpBothPickVariants_RmpVariantWins()
     {
         // Per CLAUDE.md: rmp wins over cfg for variant selection. cfg picks 3-Button (257) but

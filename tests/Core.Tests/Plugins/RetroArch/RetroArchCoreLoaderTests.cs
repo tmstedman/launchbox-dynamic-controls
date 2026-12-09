@@ -150,6 +150,28 @@ public class RetroArchCoreLoaderTests
     // ---- per-controller robustness ----
 
     [Fact]
+    public void Load_ControllerName_IsTrimmed()
+    {
+        // given a controller named with stray spaces
+        StubXml("""
+            <RetroArchCore>
+              <Controllers>
+                <Controller name=' 3-Button '>
+                  <Retropad id='257' />
+                </Controller>
+              </Controllers>
+            </RetroArchCore>
+            """);
+
+        // when the loader runs
+        var result = _underTest.Load(Core);
+
+        // then the name is read without them, to match Controllers.xml's trimmed controller names
+        result.ShouldNotBeNull();
+        result.Controllers.ShouldHaveSingleItem().Name.ShouldBe("3-Button");
+    }
+
+    [Fact]
     public void Load_ControllerMissingName_IsSkippedWithError()
     {
         // given one valid controller and one missing the name attribute
