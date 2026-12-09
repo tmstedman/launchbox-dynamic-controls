@@ -1157,6 +1157,75 @@ public class InputMappingSubsystemTests
     }
 
     [Fact]
+    public void Load_UserCopyOfABaseController_IsWhatTheShippedVariantInherits()
+    {
+        // Shipped 6-Button inherits 3-Button, which mirrors the left stick; the User file redefines
+        // 3-Button with A moved and no mirror. Layers are merged before inheritance is resolved, so
+        // the shipped 6-Button inherits the user's 3-Button whole.
+        _dc.WritePlatform(Platform, """
+            <Controllers default="6-Button">
+              <Controller name="3-Button" analogToDigital="left">
+                <Mapping name="A" input="ButtonA" />
+                <Mapping name="Up" input="ButtonDpadUp" />
+              </Controller>
+              <Controller name="6-Button" inheritFrom="3-Button">
+                <Mapping name="X" input="ButtonX" />
+              </Controller>
+            </Controllers>
+            """);
+        _dc.WriteUserPlatform(Platform, """
+            <Controllers>
+              <Controller name="3-Button">
+                <Mapping name="A" input="ButtonB" />
+                <Mapping name="Up" input="ButtonDpadUp" />
+              </Controller>
+            </Controllers>
+            """);
+
+        ResolvedMapping mapping = Build().Load(Game(romName: "OutRun"));
+
+        // The default 6-Button has the user's A and no mirror beside its own X
+        mapping.Controller.ShouldBe("6-Button");
+        mapping.AnalogToDigital.ShouldBeNull();
+        mapping.ButtonToInput.ShouldBeDictionaryOf(
+            ("A", ["ButtonB"]),
+            ("Up", ["ButtonDpadUp"]),
+            ("X", ["ButtonX"]));
+    }
+
+    [Fact]
+    public void Load_UserFileForABasePlatform_ReachesThePlatformsInheritingFromIt()
+    {
+        // Shipped Famicom is a one-line pointer at the NES; the User layer has an NES file changing
+        // the pad. The base platform is read from both layers too, so the Famicom gets the change.
+        _dc.WritePlatform("Nintendo Entertainment System", """
+            <Controllers default="Pad">
+              <Controller name="Pad">
+                <Mapping name="A" input="ButtonA" />
+                <Mapping name="B" input="ButtonB" />
+              </Controller>
+            </Controllers>
+            """);
+        _dc.WritePlatform("Nintendo Famicom", """<Controllers inheritFrom="Nintendo Entertainment System" />""");
+        _dc.WriteUserPlatform("Nintendo Entertainment System", """
+            <Controllers>
+              <Controller name="Pad">
+                <Mapping name="A" input="ButtonB" />
+                <Mapping name="B" input="ButtonA" />
+              </Controller>
+            </Controllers>
+            """);
+
+        ResolvedMapping mapping = Build().Load(Game(platform: "Nintendo Famicom", romName: "Super Mario Bros."));
+
+        // The Famicom's pad is the NES pad as the user changed it
+        mapping.Controller.ShouldBe("Pad");
+        mapping.ButtonToInput.ShouldBeDictionaryOf(
+            ("A", ["ButtonB"]),
+            ("B", ["ButtonA"]));
+    }
+
+    [Fact]
     public void Load_UserFileWithAnEmptyRootInheritFrom_DropsTheShippedPointer()
     {
         // Shipped Sega CD points at Sega Genesis; the User Sega CD file inherits from nothing. The
