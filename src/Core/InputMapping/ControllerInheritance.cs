@@ -69,7 +69,10 @@ public sealed class ControllerInheritance(ILogger logger) : IControllerInheritan
         {
             if (!visited.Add(current.Name))
             {
-                _logger.Error($"Controller '{pc.Name}' in {pc.Path}: inheritFrom chain forms a cycle at '{current.Name}'; stopping resolution");
+                // Name the controller whose inheritFrom closes the loop: pc may only lead into it,
+                // from another file
+                ParsedController closing = chain[^1];
+                _logger.Error($"Controller '{closing.Name}' in {closing.Path}: inheritFrom='{closing.InheritFrom}' closes an inheritFrom cycle; stopping resolution");
                 break;
             }
             chain.Add(current);

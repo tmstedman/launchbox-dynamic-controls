@@ -256,4 +256,20 @@ public class ControllerInheritanceTests
         _logger.Received().Error(Arg.Is<string>(s => s.Contains("'A' in a.xml") && s.Contains("cycle")));
         _logger.Received().Error(Arg.Is<string>(s => s.Contains("'B' in b.xml") && s.Contains("cycle")));
     }
+
+    [Fact]
+    public void Resolve_InheritFrom_CycleReachedFromOutside_NamesTheFileOfTheControllerClosingIt()
+    {
+        // given a shipped 6-Button inheriting a 3-Button from the user's file, where the user's
+        // 3-Button and 2-Button inherit from each other
+        Resolve(
+            ParsedControllerOf("3-Button", inheritFrom: "2-Button", path: "User.xml"),
+            ParsedControllerOf("2-Button", inheritFrom: "3-Button", path: "User.xml"),
+            ParsedControllerOf("6-Button", inheritFrom: "3-Button", path: "Shipped.xml"));
+
+        // then resolving 6-Button reports the user's 2-Button, whose inheritFrom closes the loop, and
+        // never blames the shipped file that only leads into it
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'2-Button' in User.xml") && s.Contains("inheritFrom='3-Button'") && s.Contains("cycle")));
+        _logger.DidNotReceive().Error(Arg.Is<string>(s => s.Contains("Shipped.xml")));
+    }
 }
