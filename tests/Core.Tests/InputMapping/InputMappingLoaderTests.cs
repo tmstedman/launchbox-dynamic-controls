@@ -381,9 +381,26 @@ public class InputMappingLoaderTests
         // when the loader runs
         var result = _underTest.LoadPlatformMapping(Platform)!;
 
-        // then only the platform's own controllers are used and the missing base is logged
+        // then only the platform's own controllers are used and the missing base is logged against
+        // the file that names it
         result.Controllers.Select(c => c.Name).ShouldBe(["Pad"]);
-        _logger.Received().Error(Arg.Is<string>(s => s.Contains("_DoesNotExist") && s.Contains("found in neither")));
+        _logger.Received().Error(Arg.Is<string>(s =>
+            s.Contains("_DoesNotExist") && s.Contains("found in neither") && s.Contains(_lfs.Defaults.FullPath(PathOf(Platform)))));
+    }
+
+    [Fact]
+    public void LoadPlatformMapping_RootInheritFrom_MissingBaseInTheUsersFile_NamesTheUsersFile()
+    {
+        // given a shipped file pointing at a base that exists, and a User file pointing at one that doesn't
+        Shipped(Platform, ControllersFileOf(ParsedControllerOf("Pad")) with { InheritFrom = "_SharedBase" });
+        Shipped("_SharedBase", ControllersFileOf(ParsedControllerOf("BasePad")));
+        Users(Platform, ControllersFileOf() with { InheritFrom = "_DoesNotExist" });
+
+        // when the loader runs
+        _underTest.LoadPlatformMapping(Platform);
+
+        // then the error names the user's file, whose pointer was followed
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("_DoesNotExist") && s.Contains(_lfs.User.FullPath(PathOf(Platform)))));
     }
 
     [Fact]
@@ -396,10 +413,10 @@ public class InputMappingLoaderTests
         // when the loader runs
         var result = _underTest.LoadPlatformMapping(Platform)!;
 
-        // then resolution terminates and the cycle is reported; the merged set is finite, the
-        // base's controller first
+        // then resolution terminates and the cycle is reported against the file that closes it; the
+        // merged set is finite, the base's controller first
         result.Controllers.Select(c => c.Name).ShouldBe(["OtherPad", "Pad"]);
-        _logger.Received().Error(Arg.Is<string>(s => s.Contains("cycle")));
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("cycle") && s.Contains(_lfs.Defaults.FullPath(PathOf("_Other")))));
     }
 
     [Fact]
