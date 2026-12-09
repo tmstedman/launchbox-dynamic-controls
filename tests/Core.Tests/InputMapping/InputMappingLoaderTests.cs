@@ -232,8 +232,8 @@ public class InputMappingLoaderTests
         // when the loader runs
         var result = _underTest.LoadPlatformMapping(Platform)!;
 
-        // then the base's default stands
-        result.Resolve(null)!.Name.ShouldBe("Pad");
+        // then the base's default stands: marked, rather than merely first
+        result.Controllers.Select(c => (c.Name, c.IsDefault)).ShouldBe([("Pad", true), ("Special", false)]);
     }
 
     // ---- Controllers: User over Defaults ----
