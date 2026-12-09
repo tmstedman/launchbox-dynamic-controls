@@ -172,6 +172,28 @@ public class ControllersFileReaderTests
     }
 
     [Fact]
+    public void Read_ControllerName_IsTrimmed()
+    {
+        // given a controller named with stray spaces
+        var result = ReadXml("<Controllers><Controller name=' 6-Button ' /></Controllers>");
+
+        // then its name is read without them, with no error
+        result.Controllers.ShouldHaveSingleItem().Name.ShouldBe("6-Button");
+        _logger.DidNotReceive().Error(Arg.Any<string>());
+    }
+
+    [Fact]
+    public void Read_ControllerNamedOnlySpaces_SkippedAsUnnamed()
+    {
+        // given a controller whose name is only spaces
+        var result = ReadXml("<Controllers><Controller name='  ' /></Controllers>");
+
+        // then it is skipped as having no name, as an empty one is
+        result.Controllers.ShouldBeEmpty();
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("missing 'name'")));
+    }
+
+    [Fact]
     public void Read_ControllerInheritFrom_IsTrimmed()
     {
         // given a controller naming its base with stray spaces

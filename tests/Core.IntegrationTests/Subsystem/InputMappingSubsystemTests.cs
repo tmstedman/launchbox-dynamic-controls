@@ -1306,6 +1306,32 @@ public class InputMappingSubsystemTests
     }
 
     [Fact]
+    public void Load_PaddedControllerNames_AreStillNamedByTheDefaultAndInheritFrom()
+    {
+        // The controllers' own names written with stray spaces, and the default and inheritFrom
+        // naming them without: the reader trims the names too, so the two sides match
+        _dc.WritePlatform(Platform, """
+            <Controllers default="6-Button">
+              <Controller name=" 3-Button ">
+                <Mapping name="A" input="ButtonA" />
+              </Controller>
+              <Controller name=" 6-Button " inheritFrom="3-Button">
+                <Mapping name="X" input="ButtonX" />
+              </Controller>
+            </Controllers>
+            """);
+        var logger = new ErrorRecordingLogger();
+
+        ResolvedMapping mapping = Build(logger: logger).Load(Game(romName: "OutRun"));
+
+        // 6-Button is the default, and has 3-Button's A beside its own X, with nothing logged
+        mapping.Controller.ShouldBe("6-Button");
+        mapping.ButtonToInput["A"].ShouldBe(["ButtonA"]);
+        mapping.ButtonToInput["X"].ShouldBe(["ButtonX"]);
+        logger.Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Load_UserGameEntry_ReplacesTheShippedEntry()
     {
         // Defaults game entry has A→ButtonA; User game entry remaps A→ButtonB.
