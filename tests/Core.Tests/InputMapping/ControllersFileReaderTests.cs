@@ -161,9 +161,9 @@ public class ControllersFileReaderTests
             </Controllers>
             """);
 
-        // then each is read as written, and the root names the default
+        // then each is read as written, naming the file it came from, and the root names the default
         result.Default.ShouldBe("Pad-6btn");
-        result.Controllers.Select(c => c.Name).ShouldBe(["Pad-3btn", "Pad-6btn"]);
+        result.Controllers.Select(c => (c.Name, c.Path)).ShouldBe([("Pad-3btn", FullPath), ("Pad-6btn", FullPath)]);
         result.Controllers[0].StatesAnalogToDigital.ShouldBeFalse();
         result.Controllers[0].OwnMappings.Select(m => (m.Name, m.Input)).ShouldBe([("A", "ButtonA")]);
         result.Controllers[1].StatesAnalogToDigital.ShouldBeTrue();

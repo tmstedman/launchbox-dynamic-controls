@@ -11,8 +11,6 @@ namespace DynamicControls.Core.Tests.InputMapping;
 /// </summary>
 public class ControllerInheritanceTests
 {
-    private const string FilePath = "Controllers.xml";
-
     private readonly ILogger _logger = Substitute.For<ILogger>();
     private readonly ControllerInheritance _underTest;
 
@@ -22,7 +20,7 @@ public class ControllerInheritanceTests
     }
 
     private List<ControllerConfig> Resolve(params ParsedController[] controllers) =>
-        _underTest.Resolve([.. controllers], FilePath);
+        _underTest.Resolve([.. controllers]);
 
     [Fact]
     public void Resolve_NoInheritFrom_ControllerKeepsItsOwnMappings()
@@ -48,14 +46,15 @@ public class ControllerInheritanceTests
     [Fact]
     public void Resolve_TwoControllersWithOneName_KeepsTheFirstAndLogsTheSecond()
     {
-        // given two controllers sharing a name
+        // given two controllers sharing a name, from different files
         var result = Resolve(
-            ParsedControllerOf("Pad", mappings: [("A", "ButtonA")]),
-            ParsedControllerOf("Pad", mappings: [("A", "ButtonB")]));
+            ParsedControllerOf("Pad", mappings: [("A", "ButtonA")], path: "First.xml"),
+            ParsedControllerOf("Pad", mappings: [("A", "ButtonB")], path: "Second.xml"));
 
-        // then the first is resolved, and the second is reported rather than thrown on
+        // then the first is resolved, and the second is reported, against its own file, rather than
+        // thrown on
         result.ShouldHaveSingleItem().Mappings.Select(m => (m.Name, m.Input)).ShouldBe([("A", "ButtonA")]);
-        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'Pad'") && s.Contains("already taken")));
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'Pad' in Second.xml") && s.Contains("already taken")));
     }
 
     [Fact]
@@ -221,23 +220,40 @@ public class ControllerInheritanceTests
     public void Resolve_InheritFrom_UnknownController_LogsErrorAndUsesItsOwnMappingsOnly()
     {
         // given a controller inheriting from one that doesn't exist
-        var result = Resolve(ParsedControllerOf("6-Button", inheritFrom: "DoesNotExist", mappings: [("Y", "ButtonY")]));
+        var result = Resolve(ParsedControllerOf("6-Button", inheritFrom: "DoesNotExist", mappings: [("Y", "ButtonY")], path: "Mine.xml"));
 
-        // then it keeps its own mappings and the missing base is reported
+        // then it keeps its own mappings and the missing base is reported against its file
         result.ShouldHaveSingleItem().Mappings.Select(m => (m.Name, m.Input)).ShouldBe([("Y", "ButtonY")]);
-        _logger.Received().Error(Arg.Is<string>(s => s.Contains("6-Button") && s.Contains("DoesNotExist")));
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'6-Button' in Mine.xml") && s.Contains("DoesNotExist")));
+    }
+
+    [Fact]
+    public void Resolve_InheritFrom_UnknownControllerFurtherUpTheChain_NamesTheFileThatNamesIt()
+    {
+        // given a shipped 6-Button inheriting a 3-Button from the user's file, which inherits from a
+        // controller that doesn't exist
+        Resolve(
+            ParsedControllerOf("3-Button", inheritFrom: "DoesNotExist", path: "User.xml"),
+            ParsedControllerOf("6-Button", inheritFrom: "3-Button", path: "Shipped.xml"));
+
+        // then resolving either reports the user's 3-Button, in the user's file, and never blames the
+        // shipped one
+        _logger.Received(2).Error(Arg.Is<string>(s => s.Contains("'3-Button' in User.xml") && s.Contains("DoesNotExist")));
+        _logger.DidNotReceive().Error(Arg.Is<string>(s => s.Contains("Shipped.xml")));
     }
 
     [Fact]
     public void Resolve_InheritFrom_Cycle_LogsErrorAndStopsWithoutLooping()
     {
-        // given A inheriting from B, which inherits from A
+        // given A inheriting from B, which inherits from A, each in a file of its own
         var result = Resolve(
-            ParsedControllerOf("A", inheritFrom: "B", mappings: [("Za", "ButtonZ")]),
-            ParsedControllerOf("B", inheritFrom: "A", mappings: [("Yb", "ButtonY")]));
+            ParsedControllerOf("A", inheritFrom: "B", mappings: [("Za", "ButtonZ")], path: "a.xml"),
+            ParsedControllerOf("B", inheritFrom: "A", mappings: [("Yb", "ButtonY")], path: "b.xml"));
 
-        // then resolution ends: A has B's own then its own, each once, and the cycle is reported
+        // then resolution ends: A has B's own then its own, each once, and the cycle is reported for
+        // each controller against its own file
         result[0].Mappings.Select(m => (m.Name, m.Input)).ShouldBe([("Yb", "ButtonY"), ("Za", "ButtonZ")]);
-        _logger.Received().Error(Arg.Is<string>(s => s.Contains("cycle")));
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'A' in a.xml") && s.Contains("cycle")));
+        _logger.Received().Error(Arg.Is<string>(s => s.Contains("'B' in b.xml") && s.Contains("cycle")));
     }
 }

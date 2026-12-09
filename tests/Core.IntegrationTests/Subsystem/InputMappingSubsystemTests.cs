@@ -34,11 +34,11 @@ public class InputMappingSubsystemTests
     /// <see cref="PlatformDefaultMappingProvider"/> are framework-fixed — the factory always wires
     /// them — so the suite only controls the middle (where RetroArch and MAME live in
     /// production).</summary>
-    private InputMappingService Build(IInputMappingProvider? provider = null) =>
+    private InputMappingService Build(IInputMappingProvider? provider = null, ILogger? logger = null) =>
         InputMappingFactory.Create(
             _dc.Lfs,
             _dc.Fs,
-            new NullLogger(),
+            logger ?? new NullLogger(),
             providers: provider == null ? [] : [provider]);
 
     // ---- provider priority ----
@@ -1223,6 +1223,35 @@ public class InputMappingSubsystemTests
         mapping.ButtonToInput.ShouldBeDictionaryOf(
             ("A", ["ButtonB"]),
             ("B", ["ButtonA"]));
+    }
+
+    [Fact]
+    public void Load_UserControllerInheritingNothingThatExists_IsReportedAgainstTheUsersFile()
+    {
+        // Shipped Famicom is a one-line pointer at the NES; the User NES file adds a controller
+        // whose inheritFrom is misspelt. Loading a Famicom game reaches it through the pointer.
+        _dc.WritePlatform("Nintendo Entertainment System", """
+            <Controllers default="Pad">
+              <Controller name="Pad">
+                <Mapping name="A" input="ButtonA" />
+              </Controller>
+            </Controllers>
+            """);
+        _dc.WritePlatform("Nintendo Famicom", """<Controllers inheritFrom="Nintendo Entertainment System" />""");
+        _dc.WriteUserPlatform("Nintendo Entertainment System", """
+            <Controllers>
+              <Controller name="Turbo" inheritFrom="Pda">
+                <Mapping name="B" input="ButtonB" />
+              </Controller>
+            </Controllers>
+            """);
+        var logger = new ErrorRecordingLogger();
+
+        Build(logger: logger).Load(Game(platform: "Nintendo Famicom", romName: "Super Mario Bros."));
+
+        // The error names the user's NES file, where the controller is, not the Famicom's
+        string usersFile = _dc.Lfs.User.FullPath(Path.Combine("Platforms", "Nintendo Entertainment System", "Controllers.xml"));
+        logger.Errors.ShouldHaveSingleItem().ShouldContain($"'Turbo' in {usersFile}");
     }
 
     [Fact]

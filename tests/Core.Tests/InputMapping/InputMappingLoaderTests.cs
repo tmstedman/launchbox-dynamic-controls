@@ -29,7 +29,7 @@ public class InputMappingLoaderTests
 
     public InputMappingLoaderTests()
     {
-        _inheritance.Resolve(Arg.Any<List<ParsedController>>(), Arg.Any<string>()).Returns(call =>
+        _inheritance.Resolve(Arg.Any<List<ParsedController>>()).Returns(call =>
         {
             _handedToInheritance = call.Arg<List<ParsedController>>();
             return [.. _handedToInheritance.Select(OwnOnly)];
@@ -284,17 +284,17 @@ public class InputMappingLoaderTests
     }
 
     [Fact]
-    public void LoadPlatformMapping_IsWhatInheritanceResolves_ForThePlatformsFile()
+    public void LoadPlatformMapping_IsWhatInheritanceResolves()
     {
         // given a file, and inheritance resolving its one controller to mappings it wasn't written with
         Shipped(Platform, ControllersFileOf(ParsedControllerOf("6-Button", inheritFrom: "3-Button")));
         var resolved = new ControllerConfig { Name = "6-Button", Mappings = [new MappingEntry { Name = "A", Input = "ButtonA" }] };
-        _inheritance.Resolve(Arg.Any<List<ParsedController>>(), PathOf(Platform)).Returns([resolved]);
+        _inheritance.Resolve(Arg.Any<List<ParsedController>>()).Returns([resolved]);
 
         // when the loader runs
         var result = _underTest.LoadPlatformMapping(Platform)!;
 
-        // then the platform's controllers are inheritance's answer, asked about the platform's file
+        // then the platform's controllers are inheritance's answer
         result.Controllers.ShouldHaveSingleItem().ShouldBeSameAs(resolved);
     }
 
@@ -353,7 +353,7 @@ public class InputMappingLoaderTests
         // then inheritance gets the merged set in one list, so 6-Button's inheritFrom can reach a
         // controller from the base file
         _handedToInheritance.Select(c => c.Name).ShouldBe(["3-Button", "6-Button"]);
-        _inheritance.Received(1).Resolve(Arg.Any<List<ParsedController>>(), Arg.Any<string>());
+        _inheritance.Received(1).Resolve(Arg.Any<List<ParsedController>>());
     }
 
     [Fact]

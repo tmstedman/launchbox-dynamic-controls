@@ -12,6 +12,8 @@ public sealed record ParsedFile(string Path, List<ParsedController> Controllers,
 /// <summary>One &lt;Controller&gt; as written, before its inheritFrom chain is resolved.</summary>
 /// <param name="StatesAnalogToDigital">The controller sets analogToDigital itself, <c>none</c>
 /// included, rather than inheriting its base's.</param>
+/// <param name="Path">The file it was read from, as named in the log. A controller moves through
+/// the layer and platform merges whole, so this still names its file once merged.</param>
 public sealed record ParsedController(
     string Name,
     bool StatesAnalogToDigital,
@@ -19,7 +21,8 @@ public sealed record ParsedController(
     string? InheritFrom,
     List<MappingEntry> OwnMappings,
     List<string> OwnUnmaps,
-    List<ControlEntry> OwnControls);
+    List<ControlEntry> OwnControls,
+    string Path);
 
 /// <summary>
 /// Reads one layer's copy of a platform's Controllers.xml. The I/O seam for
@@ -215,7 +218,7 @@ public sealed class ControllersFileReader(ILogger logger) : IControllersFileRead
             }
         }
 
-        return new ParsedController(name, statesA2d, a2d, inheritFrom, ownMappings, ownUnmaps, ownControls);
+        return new ParsedController(name, statesA2d, a2d, inheritFrom, ownMappings, ownUnmaps, ownControls, path);
     }
 
     /// <summary>

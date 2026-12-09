@@ -56,13 +56,12 @@ public class InputMappingLoader(
         // controller-level inheritance is resolved yet.
         ParsedPlatform? raw = LoadControllersRaw(platform, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { platform });
         if (raw == null) return null;
-        string path = ControllersPath(platform);
         result.Games.AddRange(raw.Games);
-        string? defaultName = ChooseDefault(raw, path);
+        string? defaultName = ChooseDefault(raw, platform);
 
         // Pass 2: resolve each controller's own inheritFrom chain, then mark the default the root
         // named. ChooseDefault has logged which one it is.
-        result.Controllers.AddRange(_inheritance.Resolve(raw.Controllers, path));
+        result.Controllers.AddRange(_inheritance.Resolve(raw.Controllers));
         foreach (ControllerConfig controller in result.Controllers)
             controller.IsDefault = controller.Name == defaultName;
 
@@ -77,13 +76,13 @@ public class InputMappingLoader(
     /// the line it is on. Null when none names a controller, leaving
     /// <see cref="PlatformControllersConfig.Resolve"/> to take the first.
     /// </summary>
-    private string? ChooseDefault(ParsedPlatform raw, string path)
+    private string? ChooseDefault(ParsedPlatform raw, string platform)
     {
         foreach ((string name, string from) in raw.Defaults)
         {
             if (raw.Controllers.Any(c => c.Name == name))
             {
-                _logger.Debug($"Controllers {path}: default '{name}' (from {from})");
+                _logger.Debug($"Platform '{platform}': default controller '{name}' (from {from})");
                 return name;
             }
             _logger.Error($"Controllers file {from}: default='{name}' names no controller; ignoring it");
