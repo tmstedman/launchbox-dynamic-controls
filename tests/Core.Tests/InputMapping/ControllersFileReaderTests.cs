@@ -166,6 +166,7 @@ public class ControllersFileReaderTests
         result.Controllers.Select(c => c.Name).ShouldBe(["Pad-3btn", "Pad-6btn"]);
         result.Controllers[0].StatesAnalogToDigital.ShouldBeFalse();
         result.Controllers[0].OwnMappings.Select(m => (m.Name, m.Input)).ShouldBe([("A", "ButtonA")]);
+        result.Controllers[1].StatesAnalogToDigital.ShouldBeTrue();
         result.Controllers[1].AnalogToDigital.ShouldBe(AnalogToDigitalMode.Left);
         result.Controllers[1].OwnMappings.Select(m => (m.Name, m.Input)).ShouldBe([("A", "ButtonA"), ("B", "ButtonB")]);
     }
