@@ -189,8 +189,10 @@ block still applies beneath every set. Each set needs a name, unique within
 the game.
 
 Merging with the shipped Labels.xml: your file is merged entry-by-entry with
-Defaults/Platforms/{Platform}/Labels.xml — a User <Game> entry overrides the
-matching Defaults entry entirely (matched first by id, then by name); User
+Defaults/Platforms/{Platform}/Labels.xml — a User <Game> entry replaces,
+entirely, every Defaults entry sharing its launchBoxId or romName, and your
+entries are searched before the shipped ones (by launchBoxId, then romName,
+then romName with its (...) and [...] tags stripped); User
 <Defaults> buttons override Defaults entries naming the same buttons (a
 combination in any order), and unmentioned Defaults buttons are kept. A game
 with control sets is replaced whole too: copy every set you want to keep into

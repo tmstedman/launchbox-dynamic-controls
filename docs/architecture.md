@@ -114,7 +114,7 @@ Namespace: `src/Core/InputMapping/`. Entry point: `InputMappingService`. Emulato
 
 Each `IInputLabelsLoader` is tried in order. The first one with non-empty data for this ROM wins:
 
-1. **Per-game entry** in `Platforms/{platform}/Labels.xml` — one file per platform holding a `<Game>` element per title. Looked up by `launchBoxId`, then by case-insensitive `romName`, then by a normalised `romName` — `RomNameUtils.NormalizeRomName` strips `(...)` and `[...]` groups from both sides, so region and revision tags don't cost a match
+1. **Per-game entry** in `Platforms/{platform}/Labels.xml` — one file per platform holding a `<Game>` element per title. Looked up by `launchBoxId`, then by case-insensitive `romName`, then by a normalised `romName` — `RomNameUtils.NormalizeRomName` strips `(...)` and `[...]` groups from both sides, so region and revision tags don't cost a match. The `User\` file's entries are tried before the shipped ones at each step, and replace every shipped entry sharing either key
 2. **MAME controls.xml** (only if the emulator is MAME) — has labels for thousands of arcade games
 
 If no loader has game labels, the `<Defaults>` block of `Platforms/{platform}/Labels.xml` is used on its own — the pause/start labels common to the platform.
