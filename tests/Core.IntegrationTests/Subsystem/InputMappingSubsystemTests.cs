@@ -34,11 +34,11 @@ public class InputMappingSubsystemTests
     /// <see cref="PlatformDefaultMappingProvider"/> are framework-fixed — the factory always wires
     /// them — so the suite only controls the middle (where RetroArch and MAME live in
     /// production).</summary>
-    private InputMappingService Build(IInputMappingProvider? provider = null) =>
+    private InputMappingService Build(IInputMappingProvider? provider = null, ILogger? logger = null) =>
         InputMappingFactory.Create(
             _dc.Lfs,
             _dc.Fs,
-            new NullLogger(),
+            logger ?? new NullLogger(),
             providers: provider == null ? [] : [provider]);
 
     // ---- provider priority ----
@@ -1226,6 +1226,35 @@ public class InputMappingSubsystemTests
     }
 
     [Fact]
+    public void Load_UserControllerInheritingNothingThatExists_IsReportedAgainstTheUsersFile()
+    {
+        // Shipped Famicom is a one-line pointer at the NES; the User NES file adds a controller
+        // whose inheritFrom is misspelt. Loading a Famicom game reaches it through the pointer.
+        _dc.WritePlatform("Nintendo Entertainment System", """
+            <Controllers default="Pad">
+              <Controller name="Pad">
+                <Mapping name="A" input="ButtonA" />
+              </Controller>
+            </Controllers>
+            """);
+        _dc.WritePlatform("Nintendo Famicom", """<Controllers inheritFrom="Nintendo Entertainment System" />""");
+        _dc.WriteUserPlatform("Nintendo Entertainment System", """
+            <Controllers>
+              <Controller name="Turbo" inheritFrom="Pda">
+                <Mapping name="B" input="ButtonB" />
+              </Controller>
+            </Controllers>
+            """);
+        var logger = new ErrorRecordingLogger();
+
+        Build(logger: logger).Load(Game(platform: "Nintendo Famicom", romName: "Super Mario Bros."));
+
+        // The error names the user's NES file, where the controller is, not the Famicom's
+        string usersFile = _dc.Lfs.User.FullPath(Path.Combine("Platforms", "Nintendo Entertainment System", "Controllers.xml"));
+        logger.Errors.ShouldHaveSingleItem().ShouldContain($"'Turbo' in {usersFile}");
+    }
+
+    [Fact]
     public void Load_UserFileWithAnEmptyRootInheritFrom_DropsTheShippedPointer()
     {
         // Shipped Sega CD points at Sega Genesis; the User Sega CD file inherits from nothing. The
@@ -1274,6 +1303,32 @@ public class InputMappingSubsystemTests
         // 6-Button is the default, and has 3-Button's A beside its own X
         mapping.ButtonToInput["A"].ShouldBe(["ButtonA"]);
         mapping.ButtonToInput["X"].ShouldBe(["ButtonX"]);
+    }
+
+    [Fact]
+    public void Load_PaddedControllerNames_AreStillNamedByTheDefaultAndInheritFrom()
+    {
+        // The controllers' own names written with stray spaces, and the default and inheritFrom
+        // naming them without: the reader trims the names too, so the two sides match
+        _dc.WritePlatform(Platform, """
+            <Controllers default="6-Button">
+              <Controller name=" 3-Button ">
+                <Mapping name="A" input="ButtonA" />
+              </Controller>
+              <Controller name=" 6-Button " inheritFrom="3-Button">
+                <Mapping name="X" input="ButtonX" />
+              </Controller>
+            </Controllers>
+            """);
+        var logger = new ErrorRecordingLogger();
+
+        ResolvedMapping mapping = Build(logger: logger).Load(Game(romName: "OutRun"));
+
+        // 6-Button is the default, and has 3-Button's A beside its own X, with nothing logged
+        mapping.Controller.ShouldBe("6-Button");
+        mapping.ButtonToInput["A"].ShouldBe(["ButtonA"]);
+        mapping.ButtonToInput["X"].ShouldBe(["ButtonX"]);
+        logger.Errors.ShouldBeEmpty();
     }
 
     [Fact]

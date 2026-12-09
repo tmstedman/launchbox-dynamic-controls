@@ -14,7 +14,8 @@ public static class ControllersFileFixtures
         new("Controllers.xml", [.. controllers], [], InheritFrom: null, Default: null);
 
     /// <summary>A &lt;Controller&gt; as written. <paramref name="analogToDigital"/> counts as stated
-    /// when given; pass <paramref name="statesAnalogToDigital"/> alone for <c>none</c>.</summary>
+    /// when given; pass <paramref name="statesAnalogToDigital"/> alone for <c>none</c>.
+    /// <paramref name="path"/> is the file it was read from.</summary>
     public static ParsedController ParsedControllerOf(
         string name,
         string? inheritFrom = null,
@@ -22,12 +23,14 @@ public static class ControllersFileFixtures
         bool statesAnalogToDigital = false,
         (string Name, string Input)[]? mappings = null,
         string[]? unmaps = null,
-        (string Name, string Members)[]? controls = null) =>
+        (string Name, string Members)[]? controls = null,
+        string path = "Controllers.xml") =>
         new(name,
             statesAnalogToDigital || analogToDigital != null,
             analogToDigital,
             inheritFrom,
             [.. (mappings ?? []).Select(m => new MappingEntry { Name = m.Name, Input = m.Input })],
             [.. unmaps ?? []],
-            [.. (controls ?? []).Select(c => new ControlEntry { Name = c.Name, Mappings = [.. c.Members.Split(' ')] })]);
+            [.. (controls ?? []).Select(c => new ControlEntry { Name = c.Name, Mappings = [.. c.Members.Split(' ')] })],
+            path);
 }

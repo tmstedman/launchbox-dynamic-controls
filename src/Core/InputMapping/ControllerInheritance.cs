@@ -7,9 +7,9 @@ namespace DynamicControls.InputMapping;
 public interface IControllerInheritance
 {
     /// <summary>Resolves every controller in <paramref name="controllers"/>, in order; a second
-    /// controller with a name already taken is logged and skipped.
-    /// <paramref name="path"/> names the platform's file in the log.</summary>
-    List<ControllerConfig> Resolve(List<ParsedController> controllers, string path);
+    /// controller with a name already taken is logged and skipped. Each error names the file of the
+    /// controller it is about.</summary>
+    List<ControllerConfig> Resolve(List<ParsedController> controllers);
 }
 
 /// <summary>
@@ -24,21 +24,21 @@ public sealed class ControllerInheritance(ILogger logger) : IControllerInheritan
     private readonly ILogger _logger = logger;
 
     /// <inheritdoc />
-    public List<ControllerConfig> Resolve(List<ParsedController> controllers, string path)
+    public List<ControllerConfig> Resolve(List<ParsedController> controllers)
     {
         var byName = new Dictionary<string, ParsedController>();
         var unique = new List<ParsedController>();
         foreach (ParsedController pc in controllers)
         {
             if (byName.TryAdd(pc.Name, pc)) unique.Add(pc);
-            else _logger.Error($"Skipping the second controller named '{pc.Name}' in {path}: the name is already taken");
+            else _logger.Error($"Skipping the second controller named '{pc.Name}' in {pc.Path}: the name is already taken");
         }
 
         var resolved = new List<ControllerConfig>();
         foreach (ParsedController pc in unique)
         {
             (List<MappingEntry> inheritedMappings, List<ControlEntry> inheritedControls, AnalogToDigitalMode? a2d) =
-                ResolveChain(pc, byName, path);
+                ResolveChain(pc, byName);
             var controller = new ControllerConfig { Name = pc.Name, AnalogToDigital = a2d };
             controller.Mappings.AddRange(inheritedMappings);
             controller.Controls.AddRange(inheritedControls);
@@ -59,7 +59,7 @@ public sealed class ControllerInheritance(ILogger logger) : IControllerInheritan
     /// and stops the walk, so resolution never loops or throws.
     /// </summary>
     private (List<MappingEntry> Mappings, List<ControlEntry> Controls, AnalogToDigitalMode? AnalogToDigital) ResolveChain(
-        ParsedController pc, Dictionary<string, ParsedController> byName, string path)
+        ParsedController pc, Dictionary<string, ParsedController> byName)
     {
         // Walk from pc up towards the root, collecting the chain leaf-first.
         var chain = new List<ParsedController>();
@@ -69,7 +69,10 @@ public sealed class ControllerInheritance(ILogger logger) : IControllerInheritan
         {
             if (!visited.Add(current.Name))
             {
-                _logger.Error($"Controller '{pc.Name}' in {path}: inheritFrom chain forms a cycle at '{current.Name}'; stopping resolution");
+                // Name the controller whose inheritFrom closes the loop: pc may only lead into it,
+                // from another file
+                ParsedController closing = chain[^1];
+                _logger.Error($"Controller '{closing.Name}' in {closing.Path}: inheritFrom='{closing.InheritFrom}' closes an inheritFrom cycle; stopping resolution");
                 break;
             }
             chain.Add(current);
@@ -77,7 +80,7 @@ public sealed class ControllerInheritance(ILogger logger) : IControllerInheritan
             if (current.InheritFrom == null) break;
             if (!byName.TryGetValue(current.InheritFrom, out ParsedController? baseController))
             {
-                _logger.Error($"Controller '{current.Name}' in {path}: inheritFrom='{current.InheritFrom}' names a controller that does not exist; using accumulated mappings only");
+                _logger.Error($"Controller '{current.Name}' in {current.Path}: inheritFrom='{current.InheritFrom}' names a controller that does not exist; using accumulated mappings only");
                 break;
             }
             current = baseController;

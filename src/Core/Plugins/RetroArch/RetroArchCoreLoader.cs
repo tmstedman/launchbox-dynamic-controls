@@ -65,7 +65,7 @@ public class RetroArchCoreLoader(ILogger logger, LayeredFileSystem lfs) : IRetro
 
     private RetroArchControllerConfig? ParseController(XmlElement node, string path)
     {
-        string? name = node.Attributes["name"]?.Value;
+        string? name = node.Attributes["name"]?.Value.Trim();
         if (string.IsNullOrEmpty(name))
         {
             _logger.Error($"Skipping <Controller> in {path}: missing 'name' attribute");
