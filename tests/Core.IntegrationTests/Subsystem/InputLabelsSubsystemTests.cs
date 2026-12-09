@@ -427,6 +427,29 @@ public class InputLabelsSubsystemTests
         labels.LabelText.ShouldBeDictionaryOf(("ButtonA", "Boost"));
     }
 
+    [Fact]
+    public void Load_UserEntryByRomName_WinsOverAShippedEntryThatAlsoHasAnId()
+    {
+        // The shipped entry names the game by its LaunchBox ID as well as its ROM name; the user's
+        // names it by ROM name alone. The ID is tried first, so the user's entry has to replace the
+        // shipped one whole for it to be found.
+        _dc.WriteGameLabels(Platform, "OutRun", """
+            <InputLabels>
+              <Input name="A">Accelerate</Input>
+            </InputLabels>
+            """, launchBoxId: 42);
+        _dc.WriteUserGameLabels(Platform, "OutRun", """
+            <InputLabels>
+              <Input name="A">Boost</Input>
+            </InputLabels>
+            """);
+        ResolvedMapping mapping = Mapping(("A", ["ButtonA"]));
+
+        ResolvedLabels labels = Build().Load(Game(platform: Platform, romName: "OutRun", launchBoxId: 42), mapping);
+
+        labels.LabelText.ShouldBeDictionaryOf(("ButtonA", "Boost"));
+    }
+
     // ---- control sets ----
 
     [Fact]

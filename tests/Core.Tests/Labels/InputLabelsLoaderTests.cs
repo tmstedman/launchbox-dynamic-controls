@@ -8,7 +8,7 @@ namespace DynamicControls.Core.Tests.Labels;
 /// <summary>
 /// Unit tests for <see cref="InputLabelsLoader"/>: which files it reads, how it merges the User
 /// layer's over the shipped one, and how it finds a game's entry — by ID, then ROM name, then ROM
-/// name with its tags stripped. The reader is a substitute:
+/// name with its tags stripped, the user's entries first at each step. The reader is a substitute:
 /// each test states the files as read. Reading a file is <see cref="LabelsFileReaderTests"/>' job.
 /// </summary>
 public class InputLabelsLoaderTests
@@ -200,6 +200,45 @@ public class InputLabelsLoaderTests
 
         LabelOfAFor(Game("OutRun")).ShouldBe("My OutRun");
         LabelOfAFor(Game("Sonic", launchBoxId: 7)).ShouldBe("My Sonic");
+    }
+
+    [Fact]
+    public void Load_UserEntryByRomName_ReplacesAShippedEntryThatAlsoHasAnId()
+    {
+        // given a shipped entry keyed by the game's ID and ROM name, and a User entry by its ROM name
+        Shipped(LabelsFileOf(LabelsGameOf("OutRun", launchBoxId: 42, ("A", "Shipped"))));
+        Users(LabelsFileOf(LabelsGameOf("OutRun", labels: ("A", "Mine"))));
+
+        // then the user's entry is found, though the shipped one would match the ID tried first
+        LabelOfAFor(Game("OutRun", launchBoxId: 42)).ShouldBe("Mine");
+    }
+
+    [Fact]
+    public void Load_UserEntry_ReplacesEveryShippedEntryItSharesAKeyWith()
+    {
+        // given shipped entries keyed by the game's ID and by its ROM name, and a User entry naming
+        // the game by its ID alone
+        Shipped(LabelsFileOf(
+            LabelsGameOf(romName: null, launchBoxId: 42, ("A", "Shipped By Id")),
+            LabelsGameOf("OutRun", launchBoxId: 42, ("A", "Shipped By Both"))));
+        Users(LabelsFileOf(LabelsGameOf(romName: null, launchBoxId: 42, ("A", "Mine"))));
+
+        // then the shipped entry sharing the ID is gone, so the ROM name alone no longer finds it
+        LabelOfAFor(Game("OutRun", launchBoxId: 42)).ShouldBe("Mine");
+        _underTest.Load(Game("OutRun")).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Load_UserEntrySharingNoKeyWithTheShippedOne_IsTriedFirst()
+    {
+        // given a shipped entry keyed by the game's ID alone, and a User entry by its ROM name alone,
+        // which share no key for the merge to replace one with the other
+        Shipped(LabelsFileOf(LabelsGameOf(romName: null, launchBoxId: 42, ("A", "Shipped"))));
+        Users(LabelsFileOf(LabelsGameOf("OutRun", labels: ("A", "Mine"))));
+
+        // then the user's entry wins, though the shipped one matches by the key tried first
+        LabelOfAFor(Game("OutRun", launchBoxId: 42)).ShouldBe("Mine");
+        LabelOfAFor(Game("Other", launchBoxId: 42)).ShouldBe("Shipped");
     }
 
     [Fact]
