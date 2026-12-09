@@ -21,7 +21,7 @@ Types that exist as XML deserialisation targets. They mirror the on-disk schema 
 
 Examples: `LayoutDocument`, `InputLabelsConfig`, `InputMappingConfig`, every `*Node` type in `Templates/LayoutDocument.cs`.
 
-A loader that reads through a `*Reader` (see [Class name suffixes](#class-name-suffixes)) is handed **`Parsed*`** records instead: `ParsedFile` and `ParsedController` from `ControllersFileReader`, one file as written, before the loader merges layers or resolves anything. They are positional records, since the reader builds each once from a finished parse. They keep `List<T>` collections and carry this layer's `*Config`/`*Entry` DTOs, and like those they go no further than the loader.
+A loader that reads through a `*Reader` (see [Class name suffixes](#class-name-suffixes)) is handed **`Parsed*`** records instead: `ParsedFile` and `ParsedController` from `ControllersFileReader`, `ParsedLabelsFile` and `ParsedLabelsGame` from `LabelsFileReader`, one file as written, before the loader merges layers or resolves anything. They are positional records, since the reader builds each once from a finished parse. They keep `List<T>` collections and carry this layer's `*Config`/`*Entry` DTOs, and like those they go no further than the loader.
 
 These look "dated" by modern .NET standards. That's intentional — the deserialiser needs setters and no-arg constructors. Don't fight this layer.
 
@@ -121,7 +121,7 @@ A type's file name matches its primary type. Multiple records in one file are fi
 - **`*Service`** — a subsystem entry point. Expect a factory in `Composition/` and a subsystem-tier test to exist alongside it. `ControllerOverlayService` is the exception: it is the orchestrator that runs the subsystems, not one of them.
 - **`*Resolver`** — turns inputs into a resolved value. Normally internal to one subsystem (`LayoutResolver`, `TemplateImageResolver`, `InputImageResolver`).
 - **`*Loader`** — finds a subsystem's files and parses them, itself or through a `*Reader`. Several also merge the `Defaults\`/`User\` layers or resolve `inheritFrom` chains while doing it (`ConfigLoader`, `InputLabelsLoader`, `InputMappingLoader`). `TemplateLoader` deliberately does not, leaving style inheritance and image lookup to `LayoutResolver` — so don't assume a loader is a pure parser without checking.
-- **`*Reader`** — reads and parses one file at a location it is given, behind an interface its `*Loader` mocks in tests. The loader decides which files: `RetroArchConfigFileReader` reads each file of the cfg cascade, `ControllersFileReader` each layer and base platform.
+- **`*Reader`** — reads and parses one file at a location it is given, behind an interface its `*Loader` mocks in tests. The loader decides which files: `RetroArchConfigFileReader` reads each file of the cfg cascade, `ControllersFileReader` each layer and base platform, `LabelsFileReader` each layer.
 - **`*Config` / `*Node` / `*Entry`** — XML deserialisation targets; see [Raw config DTOs](#1-raw-config-dtos) for which of the three applies.
 
 `StaticImageResolver` is the case that fixes the first two rules in place. It is called from outside its namespace like a subsystem entry point, but it is a file lookup that short-circuits the pipeline rather than a phase of it, so it stays a `*Resolver` — see [architecture.md](architecture.md#subsystems-as-the-unit-of-work-and-the-unit-of-test).

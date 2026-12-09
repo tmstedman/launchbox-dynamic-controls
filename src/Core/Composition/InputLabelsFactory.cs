@@ -22,7 +22,7 @@ internal static class InputLabelsFactory
     {
         config ??= new GlobalConfig();
 
-        var defaultLoader = new InputLabelsLoader(logger, lfs);
+        var defaultLoader = new InputLabelsLoader(logger, lfs, new LabelsFileReader(logger));
         var controlsXmlLoader = new ControlsXmlLoader(logger, lfs);
         IInputLabelsLoader[] additional =
         [
