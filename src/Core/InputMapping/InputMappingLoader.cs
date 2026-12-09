@@ -117,18 +117,20 @@ public class InputMappingLoader(
         List<(string Name, string From)> defaults = [.. new[] { user, shipped }
             .Where(f => f?.Default != null)
             .Select(f => (f!.Default!, f.Path))];
-        string? baseName = user?.InheritFrom ?? shipped?.InheritFrom;
+        // The file whose root inheritFrom is followed, for the errors to name
+        ParsedFile? pointer = user?.InheritFrom != null ? user : shipped;
+        string? baseName = pointer?.InheritFrom;
         if (string.IsNullOrEmpty(baseName)) return new ParsedPlatform(own, games, defaults);
 
         if (!visited.Add(baseName))
         {
-            _logger.Error($"Controllers file {relative}: root inheritFrom chain forms a cycle at '{baseName}'; stopping resolution");
+            _logger.Error($"Controllers file {pointer!.Path}: root inheritFrom chain forms a cycle at '{baseName}'; stopping resolution");
             return new ParsedPlatform(own, games, defaults);
         }
         ParsedPlatform? basePlatform = LoadControllersRaw(baseName, visited);
         if (basePlatform == null)
         {
-            _logger.Error($"Controllers file {relative}: inheritFrom='{baseName}' names '{ControllersPath(baseName)}', found in neither User\\Platforms nor Defaults\\Platforms; using own controllers only");
+            _logger.Error($"Controllers file {pointer!.Path}: inheritFrom='{baseName}' names '{ControllersPath(baseName)}', found in neither User\\Platforms nor Defaults\\Platforms; using own controllers only");
             return new ParsedPlatform(own, games, defaults);
         }
 
